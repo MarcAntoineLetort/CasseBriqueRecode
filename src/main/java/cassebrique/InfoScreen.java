@@ -14,7 +14,7 @@ final class InfoScreen {
 
     private static final String[] TITLES = {
         "Contr\u00f4les", "R\u00e8gles du jeu", "Bonus et malus", "Briques sp\u00e9ciales (1/2)", "Briques sp\u00e9ciales (2/2)",
-        "Comptage des points" };
+        "Monstres extraterrestres", "Comptage des points" };
 
     private static final double PANEL_TEXT = 405; // largeur de texte dans un panneau de 440
 
@@ -29,7 +29,7 @@ final class InfoScreen {
             controls(gc);
             break;
         case 1:
-            rules(gc);
+            rules(gc, g);
             break;
         case 2:
             bonuses(gc, t);
@@ -39,6 +39,9 @@ final class InfoScreen {
             break;
         case 4:
             bricks(gc, t, 1);
+            break;
+        case 5:
+            monsters(gc, t);
             break;
         default:
             points(gc);
@@ -103,10 +106,10 @@ final class InfoScreen {
                 50, 474, 25, 860);
     }
 
-    private static void rules(GraphicsContext gc) {
+    private static void rules(GraphicsContext gc, Game g) {
         panel(gc, 30, 100, 440, 470);
         heading(gc, "SOLO", 50, 126);
-        text(gc, "\u2022 Vous avez " + Rules.LIVES + " balles (vies) : une balle\n   perdue = une vie en moins.\n"
+        text(gc, "\u2022 Vous avez " + g.settings.startLives + " balles (vies) : une balle\n   perdue = une vie en moins.\n"
                 + "\u2022 Campagne : les niveaux solo s'encha\u00eenent,\n   le score se cumule.\n"
                 + "\u2022 Niveau avec briques d'or : il s'arr\u00eate d\u00e8s\n   que tout l'or est pris.\n"
                 + "\u2022 Chaque brique touch\u00e9e sans toucher la\n   raquette augmente le multiplicateur\n   (voir \u00ab Comptage des points \u00bb).\n"
@@ -116,7 +119,7 @@ final class InfoScreen {
 
         panel(gc, 490, 100, 440, 470);
         heading(gc, "DUEL", 510, 126);
-        text(gc, "\u2022 Chacun a sa balle et " + Rules.LIVES + " vies. Apr\u00e8s un\n   d\u00e9compte de " + Rules.sec(Rules.SERVE_DELAY)
+        text(gc, "\u2022 Chacun a sa balle et " + g.settings.startLives + " vies. Apr\u00e8s un\n   d\u00e9compte de " + Rules.sec(Rules.SERVE_DELAY)
                 + ", la balle part toute seule.\n"
                 + "\u2022 Ma balle sort de MON c\u00f4t\u00e9 : je perds une\n   vie (sauf s'il me reste d'autres balles).\n"
                 + "\u2022 Ma balle sort du c\u00f4t\u00e9 ADVERSE : c'est\n   l'adversaire qui perd " + Rules.DUEL_PENALTY + " points.\n"
@@ -182,6 +185,8 @@ final class InfoScreen {
             { 'a', "Arc-en-ciel", "comme la t\u00e9l\u00e9portation, mais les deux\nbriques utilis\u00e9es disparaissent (arc-en-ciel)" },
             { 'y', "Malus jaune (duel)", "t\u00eate de mort : une fois cass\u00e9e, un malus\npour l'ADVERSAIRE (jaune vif, pas l'or !)" },
             { 'x', "\u00c9change (duel)", "se brise : les balles changent de camp ;\nqui n'en a plus attend " + Rules.sec(Rules.SWAP_DELAY) },
+            { 'E', "Animal extraterrestre", "libere un monstre (voir la page suivante)" },
+            { 'j', "Projectiles de glace", "libere 3 boules gelees vers la raquette :\nrenvoyees, elles gelent les briques " + Rules.sec(Rules.FROST_TIME) },
             { 'w', "Bonus / malus", "effet imm\u00e9diat au contact (voir page\n\u00ab Bonus et malus \u00bb)" } };
         int from = page == 0 ? 0 : 10, to = page == 0 ? 10 : all.length;
         int n = to - from, perCol = (n + 1) / 2;
@@ -200,6 +205,34 @@ final class InfoScreen {
             Theme.leftFit(gc, (String) it[1], x + 76, y + 4, Theme.SMALL_BOLD, Theme.WHITE, 360);
             Theme.lines(gc, (String) it[2], x + 76, y + 26, 18, Theme.TINY, Theme.SOFT, 360);
         }
+    }
+
+    private static void monsters(GraphicsContext gc, double t) {
+        String[][] txt = {
+            { "PLANEUR", "Descend en planant, tr\u00e8s lentement.\nS'il tombe sur une brique, il s'y pose\net y reste jusqu'\u00e0 ce qu'elle disparaisse." },
+            { "ACROBATE", "Grimpe sur les briques, les parois et\nles plafonds comme un gecko, et fait\nparfois un saut. Dans le vide, il tombe." },
+            { "GLOUTON", "Se d\u00e9place comme l'acrobate mais avale\nla balle qui passe \u00e0 sa port\u00e9e. Il la garde\n2 s, puis la recrache au hasard (-1 vie)." },
+            { "VIREVOLTANT", "Vole doucement un peu partout dans le\nniveau, sans jamais tomber." } };
+        for (int i = 0; i < 4; i++) {
+            double x = i % 2 == 0 ? 30 : 490, y = 100 + (i / 2) * 170;
+            panel(gc, x, y, 440, 156);
+            Monster m = new Monster();
+            m.type = i == 0 ? Monster.GLIDER : (i == 1 ? Monster.CLIMBER : (i == 2 ? Monster.GLUTTON : Monster.FLITTER));
+            m.popT = 1;
+            m.anim = t;
+            m.attached = i == 1 || i == 2;
+            m.hp = 3;
+            m.drawX = x + 62;
+            m.drawY = y + 86;
+            m.hitT = 99;
+            MonsterArt.draw(gc, m, null, t, 2.6);
+            heading(gc, txt[i][0], x + 130, y + 28);
+            text(gc, txt[i][1], x + 130, y + 62, 21, 300);
+        }
+        text(gc, "Ils ont 3 vies : plus ils sont clairs, moins il leur en reste. La balle rebondit dessus et leur en fait perdre une ;\n"
+                + "fant\u00f4mes, \u00e9toile, explosion, foudre et roche aussi. Ils ne rapportent aucun point. Tomb\u00e9s hors de l'\u00e9cran, ils\n"
+                + "disparaissent ; une brique qui appara\u00eet sur eux les repousse en leur co\u00fbtant une vie.",
+                40, 466, 22, 880);
     }
 
     private static void points(GraphicsContext gc) {

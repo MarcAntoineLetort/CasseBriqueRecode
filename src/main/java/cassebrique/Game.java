@@ -44,17 +44,18 @@ final class Game {
     static final double CAMP_X = 300, CAMP_Y = 96, CAMP_W = 360, CAMP_H = 46;
     static final double TAB_Y = 154, TAB_W = 210, TAB_H = 34, TAB0_X = W / 2 - TAB_W - 6, TAB1_X = W / 2 + 6;
     static final double PAGE_Y = 478, PAGE_W = 44, PAGE_H = 28, PREV_X = 376, NEXT_X = 540;
-    static final double INFO_X = 380, INFO_Y = 545, INFO_W = 200, INFO_H = 38;
+    static final double INFO_X = 270, INFO_Y = 545, INFO_W = 200, INFO_H = 38;
     static final double DISC_X = 20, DISC_Y = 545, DISC_W = 190, DISC_H = 38;
+    static final double SET_X = 490, SET_Y = 545, SET_W = 200, SET_H = 38;
     static final double NAV_Y = 596, BACK_X = 20, BACK_W = 130;
-    static final int INFO_PAGES = 6;
+    static final int INFO_PAGES = 7;
     static final int THEMES = 4;                     // 0 = espace (classique), 1 = Mars, 2 = aurore boreale, 3 = ocean alien
 
     // Ecrans reseau (partages avec le rendu)
     static final double NB_X = 300, NB_W = 360, NB_H = 56, NB0_Y = 190, NB1_Y = 270;
     static final double IN_X = 270, IN_Y = 236, IN_W = 420, IN_H = 46, GO_X = 300, GO_Y = 306, GO_W = 360, GO_H = 52;
 
-    enum State { MENU, INFO, NET, READY, PLAYING, PAUSED, LEVEL_CLEAR, RESULTS }
+    enum State { MENU, INFO, NET, SETTINGS, READY, PLAYING, PAUSED, LEVEL_CLEAR, RESULTS }
 
     State state = State.MENU;
     private State beforePause = State.PLAYING;
@@ -67,11 +68,19 @@ final class Game {
     final List<Beam> beams = new ArrayList<Beam>();
     final List<Ghost> ghosts = new ArrayList<Ghost>();
     final List<Rainbow> rainbows = new ArrayList<Rainbow>();
+    final List<Monster> monsters = new ArrayList<Monster>();
+    final List<IceShot> iceShots = new ArrayList<IceShot>();
+    final Monsters sim = new Monsters(this);
+    final Settings settings = new Settings();
+    private final int[] fairIdx = new int[2];                       // bonus equitables : rang de la prochaine brique de chaque joueur
+    private final List<Integer> fairSeq = new ArrayList<Integer>(); // suite commune de bonus (-1 = rien)
+    int hoverSet = -1;
+    boolean hoverSettingsBtn;
     final List<Star> stars = new ArrayList<Star>();
     final List<double[]> deaths = new ArrayList<double[]>();    // briques detruites en pleine nuit : x, y, w, h, teinte, duree
     private final List<double[]> waypoints = new ArrayList<double[]>(); // balises des briques mobiles : x, y
     private final List<Brick> portals = new ArrayList<Brick>();         // teleporteurs et briques arc-en-ciel
-    private final Random rnd = new Random();
+    final Random rnd = new Random();
 
     // Partie en cours
     boolean campaign;           // true : niveaux solo enchaines ; false : un seul niveau choisi
@@ -172,7 +181,7 @@ final class Game {
         return tabIdx[menuTab];
     }
 
-    private double fieldBottom() {
+    double fieldBottom() {
         return twoPlayer ? H : PADDLE_Y;
     }
 
@@ -229,6 +238,9 @@ final class Game {
                 net.close();
                 netNotice = "D\u00e9connect\u00e9";
                 netNoticeTime = time;
+            } else if (hoverSettingsBtn) {
+                play(Sfx.MENU_CLICK);
+                openSettings();
             } else if (hoverInfoBtn) {
                 play(Sfx.MENU_CLICK);
                 openInfo();
@@ -245,6 +257,9 @@ final class Game {
             break;
         case NET:
             clickNet();
+            break;
+        case SETTINGS:
+            clickSettings();
             break;
         default:
             action(netPlay ? localIdx + 1 : 0);
@@ -339,6 +354,8 @@ final class Game {
         powerUps.clear();
         ghosts.clear();
         stars.clear();
+        monsters.clear();
+        iceShots.clear();
         beams.clear();
         rainbows.clear();
         clearKeys();
@@ -385,8 +402,19 @@ final class Game {
         hoverCard = menu ? cardAt(mx, my) : -1;
         hoverCampaign = menu && in(mx, my, CAMP_X, CAMP_Y, CAMP_W, CAMP_H);
         hoverInfoBtn = menu && in(mx, my, INFO_X, INFO_Y, INFO_W, INFO_H);
+        hoverSettingsBtn = menu && in(mx, my, SET_X, SET_Y, SET_W, SET_H);
+        hoverSet = -1;
+        if (state == State.SETTINGS) {
+            for (int id = 0; id <= 6; id++) {
+                double[] r = setRect(id);
+                if (in(mx, my, r[0], r[1], r[2], r[3])) {
+                    hoverSet = id;
+                    break;
+                }
+            }
+        }
         hoverDisc = menu && net.connected() && in(mx, my, DISC_X, DISC_Y, DISC_W, DISC_H);
-        hoverBack = (info || state == State.NET) && in(mx, my, BACK_X, NAV_Y, BACK_W, PAGE_H);
+        hoverBack = (info || state == State.NET || state == State.SETTINGS) && in(mx, my, BACK_X, NAV_Y, BACK_W, PAGE_H);
         hoverTab = menu ? (in(mx, my, TAB0_X, TAB_Y, TAB_W, TAB_H) ? 0 : (in(mx, my, TAB1_X, TAB_Y, TAB_W, TAB_H) ? 1 : -1)) : -1;
         hoverNetBtn = -1;
         if (state == State.NET) {
@@ -503,6 +531,55 @@ final class Game {
         paddles = null;
         state = State.MENU; // pas de son local : tout vient de l'hote
         loadLevel(index, false);
+    }
+
+    // ------------------------------------------------------------------ parametres
+
+    static final double SET_ROW0 = 175, SET_ROW_STEP = 80;
+
+    /** Zone cliquable d'un controle de l'ecran des parametres (x, y, largeur, hauteur) ; partagee avec le dessin. */
+    static double[] setRect(int id) {
+        double ry = SET_ROW0;
+        switch (id) {
+        case 0: return new double[] { 600, ry - 19, 44, 38 };                      // bonus aleatoires -
+        case 1: return new double[] { 816, ry - 19, 44, 38 };                      // bonus aleatoires +
+        case 2: return new double[] { 600, ry + SET_ROW_STEP - 19, 260, 38 };      // acceleration de la balle
+        case 3: return new double[] { 600, ry + 2 * SET_ROW_STEP - 19, 44, 38 };  // vies -
+        case 4: return new double[] { 816, ry + 2 * SET_ROW_STEP - 19, 44, 38 };  // vies +
+        case 5: return new double[] { 600, ry + 3 * SET_ROW_STEP - 19, 260, 38 };  // bonus equitables
+        default: return new double[] { 300, 490, 360, 44 };                        // reinitialiser
+        }
+    }
+
+    void openSettings() {
+        state = State.SETTINGS;
+        stateTime = 0;
+        refreshHover();
+    }
+
+    void closeSettings() {
+        state = State.MENU;
+        refreshHover();
+    }
+
+    private void clickSettings() {
+        if (hoverBack) {
+            play(Sfx.MENU_CLICK);
+            closeSettings();
+            return;
+        }
+        if (hoverSet < 0) return;
+        switch (hoverSet) {
+        case 0: settings.dropIdx = Math.max(0, settings.dropIdx - 1); break;
+        case 1: settings.dropIdx = Math.min(Settings.DROP_STEPS.length - 1, settings.dropIdx + 1); break;
+        case 2: settings.ballAccel = !settings.ballAccel; break;
+        case 3: settings.startLives = Math.max(Settings.MIN_LIVES, settings.startLives - 1); break;
+        case 4: settings.startLives = Math.min(Settings.MAX_LIVES, settings.startLives + 1); break;
+        case 5: settings.fairBonus = !settings.fairBonus; break;
+        default: settings.reset(); break;
+        }
+        saveDirty = true;
+        play(Sfx.MENU_CLICK);
     }
 
     void openNet() {
@@ -627,6 +704,8 @@ final class Game {
         ghosts.clear();
         stars.clear();
         rainbows.clear();
+        iceShots.clear();
+        sim.reset();
         deaths.clear();
         waypoints.clear();
         portals.clear();
@@ -691,6 +770,12 @@ final class Game {
             baseSpeed = Math.min(MAX_SPEED - 150, 430 + index * 24);
         }
         ballSpeed = baseSpeed;
+        if (carried == null) {
+            for (Paddle q : paddles) q.lives = settings.startLives;
+        }
+        fairSeq.clear();
+        fairIdx[0] = 0;
+        fairIdx[1] = 0;
         slowTimer = 0;
         nightTimer = 0;
         buttonCooldown = 0;
@@ -726,7 +811,7 @@ final class Game {
         for (Ball b : balls) {
             if (b.owner == p.index) return true;
         }
-        return false;
+        return sim.holdsBall(p.index); // une balle avalee par un glouton est toujours en jeu
     }
 
     /** Oriente la balle comme si elle quittait la raquette p avec cet angle (0 = droit devant). */
@@ -782,6 +867,7 @@ final class Game {
 
     /** Solo : plus aucune balle. */
     private void loseLife() {
+        iceShots.clear();
         Paddle p = paddles[0];
         p.lives--;
         p.combo = 0;
@@ -845,6 +931,8 @@ final class Game {
     private void levelClear() {
         endedByGold = goldTotal > 0;
         balls.clear();
+        monsters.clear();
+        iceShots.clear();
         powerUps.clear();
         ghosts.clear();
         stars.clear();
@@ -886,6 +974,8 @@ final class Game {
         powerUps.clear();
         ghosts.clear();
         stars.clear();
+        monsters.clear();
+        iceShots.clear();
         nightTimer = 0;
         finalizeScore();
         if (netPlay && !remote) net.sendResults();
@@ -1008,7 +1098,7 @@ final class Game {
         }
     }
 
-    private void play(Sfx s) {
+    void play(Sfx s) {
         if (events != null) events.sound(s);
         if (remote && state != State.RESULTS) return; // chez l'invite, les sons arrivent de l'hote
         playLocal(s);
@@ -1067,9 +1157,11 @@ final class Game {
                 stepBall(b, dt);
                 if (b.dead) {
                     balls.remove(i);
-                    if (twoPlayer) duelLoss(b);
+                    if (twoPlayer && !b.eaten) duelLoss(b);
                 }
             }
+            sim.update(dt);
+            updateIceShots(dt);
             if (pendingSwap) {
                 pendingSwap = false;
                 doSwap();
@@ -1091,7 +1183,7 @@ final class Game {
                         }
                     }
                 }
-            } else if (balls.isEmpty()) {
+            } else if (balls.isEmpty() && !sim.holdsBall(-1)) {
                 loseLife();
             }
         }
@@ -1147,6 +1239,28 @@ final class Game {
         for (PowerUp u : powerUps) u.t += dt;
         for (Ghost g : ghosts) g.t += dt;
         for (Star st : stars) st.t += dt;
+        for (Monster m : monsters) { // animations locales, mouvement predit entre deux images de l'hote
+            m.anim += dt;
+            m.hitT += dt;
+            m.gulpT += dt;
+            if (m.popT < 1) m.popT = Math.min(1, m.popT + dt * 4);
+            if (m.dying >= 0) m.dying += dt;
+            else if (predict && !m.attached && !m.perched) {
+                m.x += m.vx * dt;
+                m.y += m.vy * dt;
+            }
+            m.smooth(dt);
+        }
+        for (int i = monsters.size() - 1; i >= 0; i--) {
+            if (monsters.get(i).dying > Monster.DIE_TIME + 0.3) monsters.remove(i);
+        }
+        if (predict) {
+            for (IceShot o : iceShots) {
+                o.x += o.vx * dt;
+                o.y += o.vy * dt;
+            }
+        }
+        for (IceShot o : iceShots) o.t += dt;
     }
 
     private void updateRainbows(double dt) {
@@ -1286,6 +1400,8 @@ final class Game {
             if (b.dead) break;
             collideBricks(b);
             checkTeleport(b);
+            if (!monsters.isEmpty()) sim.ballCollide(b);
+            if (b.dead) break;
         }
         b.pushTrail();
     }
@@ -1383,7 +1499,7 @@ final class Game {
             rel = clamp(rel + clamp(p.vel / 2500.0, -0.25, 0.25), -1, 1); // effet de la raquette
         }
         setDir(b, p, rel * 1.05); // ~60 degres max
-        ballSpeed = Math.min(MAX_SPEED, ballSpeed + 5);
+        if (settings.ballAccel) ballSpeed = Math.min(MAX_SPEED, ballSpeed + 5);
         spawn(p.vertical ? p.face : b.x, p.vertical ? b.y : p.face, 6, 210, 140);
         play(Sfx.PADDLE);
         return true;
@@ -1524,7 +1640,7 @@ final class Game {
         k.hp--;
         if (direct) {
             scorer.combo++;
-            ballSpeed = Math.min(MAX_SPEED, ballSpeed + 2);
+            if (settings.ballAccel) ballSpeed = Math.min(MAX_SPEED, ballSpeed + 2);
         }
         if (k.hp <= 0) {
             destroy(k, direct);
@@ -1545,6 +1661,7 @@ final class Game {
                 o.phaseSolid = !o.phaseSolid;
                 o.flash = 0.3;
                 spawn(o.x + o.w / 2, o.y + o.h / 2, 4, 185, 120);
+                if (o.phaseSolid) sim.brickAppeared(o); // une brique qui apparait sur un monstre le pousse (et le blesse)
             }
         }
         shake = Math.max(shake, 3);
@@ -1605,8 +1722,14 @@ final class Game {
         case MALUS:
             malusBrick(k);
             break;
+        case ALIEN:
+            sim.spawn(k);
+            break;
+        case ICESHOT:
+            spawnIceShots(k);
+            break;
         case NORMAL:
-            if (rnd.nextDouble() < Rules.DROP_CHANCE) dropPowerUp(k);
+            rollDrop(k);
             break;
         default:
             break;
@@ -1625,6 +1748,7 @@ final class Game {
     /** Balle de lave : la brique touchee entraine les 8 briques autour. */
     private void lavaBlast(Brick k) {
         double cx = k.x + k.w / 2, cy = k.y + k.h / 2;
+        zoneDamage(k);
         shake = Math.max(shake, 5);
         spawn(cx, cy, 26, 14, 330);
         spawn(cx, cy, 10, 42, 210);
@@ -1636,7 +1760,13 @@ final class Game {
         }
     }
 
+    /** Zone des 8 briques voisines : les monstres qui s'y trouvent perdent une vie. */
+    private void zoneDamage(Brick k) {
+        sim.damageRect(k.x - k.w - GAP, k.y - k.h - GAP, k.x + 2 * k.w + GAP, k.y + 2 * k.h + GAP, k.x + k.w / 2, k.y + k.h / 2);
+    }
+
     private void explode(Brick k) {
+        zoneDamage(k);
         shake = Math.max(shake, 10);
         play(Sfx.EXPLOSION);
         for (Brick o : bricks) {
@@ -1649,6 +1779,7 @@ final class Game {
     /** Foudre : detruit toute la colonne (les briques incassables resistent). */
     private void lightning(Brick k) {
         double x = k.x + k.w / 2;
+        sim.damageRect(k.x, TOP, k.x + k.w, fieldBottom(), x, k.y + k.h / 2);
         addBeam(true, x, TOP, fieldBottom(), 0);
         shake = Math.max(shake, 8);
         play(Sfx.LIGHTNING);
@@ -1661,6 +1792,7 @@ final class Game {
     /** Roche : detruit toute la ligne (les briques incassables resistent). */
     private void rockslide(Brick k) {
         double y = k.y + k.h / 2;
+        sim.damageRect(0, k.y, W, k.y + k.h, k.x + k.w / 2, y);
         addBeam(false, y, 0, W, k.h);
         shake = Math.max(shake, 8);
         play(Sfx.ROCK);
@@ -1696,11 +1828,12 @@ final class Game {
                 o.flash = 0.5;
                 if (!o.indestructible()) remaining++;
                 spawn(o.x + o.w / 2, o.y + o.h / 2, 5, 265, 160);
+                sim.brickAppeared(o);
             }
         }
     }
 
-    private void dropPowerUp(Brick k) {
+    private PowerUp.Type pickType() {
         PowerUp.Type[] all = PowerUp.Type.values();
         double total = 0;
         for (PowerUp.Type t : all) total += t.weight;
@@ -1713,10 +1846,111 @@ final class Game {
                 break;
             }
         }
+        return chosen;
+    }
+
+    /**
+     * Une brique normale vient d'etre cassee : bonus ou pas ? En mode "equitable" (duel), la reponse ne depend que du
+     * rang de la brique pour ce joueur (n-ieme brique normale cassee) dans une suite commune aux deux joueurs.
+     */
+    private void rollDrop(Brick k) {
+        if (twoPlayer && settings.fairBonus) {
+            int n = fairIdx[scorer.index]++;
+            while (fairSeq.size() <= n) {
+                fairSeq.add(rnd.nextDouble() < settings.dropChance() ? pickType().ordinal() : -1);
+            }
+            int e = fairSeq.get(n);
+            if (e >= 0) dropPowerUp(k, PowerUp.Type.values()[e]);
+        } else if (rnd.nextDouble() < settings.dropChance()) {
+            dropPowerUp(k, pickType());
+        }
+    }
+
+    private void dropPowerUp(Brick k, PowerUp.Type chosen) {
         PowerUp u = new PowerUp(chosen, k.x + k.w / 2, k.y + k.h / 2);
         if (twoPlayer) u.vx = scorer.index == 0 ? -170 : 170; // glisse vers le camp du proprietaire de la balle
         else u.vy = 170;
         powerUps.add(u);
+    }
+
+    // ------------------------------------------------------------------ projectiles de glace
+
+    /** Brique "projectiles de glace" cassee : trois boules gelees partent vers la raquette la plus proche. */
+    private void spawnIceShots(Brick k) {
+        double cx = k.x + k.w / 2, cy = k.y + k.h / 2;
+        Paddle target = paddles[0];
+        if (twoPlayer && Math.abs(cx - paddles[1].face) < Math.abs(cx - paddles[0].face)) target = paddles[1];
+        double tx = target.vertical ? target.face : target.pos, ty = target.vertical ? target.pos : target.face;
+        double base = Math.atan2(ty - cy, tx - cx);
+        for (double off : new double[] { -0.22, 0, 0.22 }) {
+            iceShots.add(new IceShot(cx, cy, Math.cos(base + off) * 270, Math.sin(base + off) * 270));
+        }
+        spawn(cx, cy, 14, 200, 200);
+        play(Sfx.ICE_SHOT);
+    }
+
+    private void updateIceShots(double dt) {
+        for (int i = iceShots.size() - 1; i >= 0; i--) {
+            IceShot s = iceShots.get(i);
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+            s.t += dt;
+            if (s.x < -30 || s.x > W + 30 || s.y < TOP - 30 || s.y > H + 30) {
+                iceShots.remove(i);
+                continue;
+            }
+            boolean bounced = false;
+            for (Paddle p : paddles) {
+                if (iceBounce(s, p)) {
+                    bounced = true;
+                    break;
+                }
+            }
+            if (bounced || !s.returned) continue; // tant qu'elle n'est pas renvoyee, la boule traverse les briques
+            Brick hit = firstBrickHit(s.x, s.y, 8);
+            if (hit != null) {
+                freezeBlock(hit);
+                spawn(s.x, s.y, 12, 195, 170);
+                iceShots.remove(i);
+            }
+        }
+    }
+
+    /** Renvoi d'une boule de glace par une raquette (elle gelera alors la premiere brique touchee). */
+    private boolean iceBounce(IceShot s, Paddle p) {
+        double v = p.vertical ? s.vx : s.vy;
+        if (p.toward * v <= 0) return false; // elle s'eloigne
+        double x0 = p.rectX() - 8, y0 = p.rectY() - 8, x1 = p.rectX() + p.rectW() + 8, y1 = p.rectY() + p.rectH() + 8;
+        if (s.x < x0 || s.x > x1 || s.y < y0 || s.y > y1) return false;
+        double along = p.vertical ? s.y : s.x;
+        double rel = clamp((along - p.pos) / (p.len / 2), -1, 1) * 0.9;
+        double sp = 430, a = Math.sin(rel) * sp, c = -p.toward * Math.cos(rel) * sp;
+        if (p.vertical) {
+            s.vx = c;
+            s.vy = a;
+            s.x = p.face - p.toward * 9;
+        } else {
+            s.vy = c;
+            s.vx = a;
+            s.y = p.face - p.toward * 9;
+        }
+        s.returned = true;
+        spawn(s.x, s.y, 6, 195, 150);
+        play(Sfx.PADDLE);
+        return true;
+    }
+
+    /** Comme une brique de givre, mais centre sur la brique touchee (elle est gelee elle aussi). */
+    private void freezeBlock(Brick k) {
+        play(Sfx.FROST);
+        shake = Math.max(shake, 3);
+        for (Brick o : bricks) {
+            if (o.alive && !o.indestructible() && Math.abs(o.col - k.col) <= 1 && Math.abs(o.row - k.row) <= 1) {
+                o.frost = Rules.FROST_TIME;
+                o.flash = 0.3;
+                spawn(o.x + o.w / 2, o.y + o.h / 2, 6, 195, 140);
+            }
+        }
     }
 
     // ------------------------------------------------------------------ briques mobiles
@@ -1880,6 +2114,12 @@ final class Game {
                 ghosts.remove(i);
                 continue;
             }
+            if (!monsters.isEmpty() && sim.projectileHit(g.x, g.y, 8, g.vx, g.vy)) { // un fantome fait perdre une vie a un monstre
+                spawn(g.x, g.y, 6, 150, 140);
+                play(Sfx.GHOST);
+                ghosts.remove(i);
+                continue;
+            }
             Brick hit = firstBrickHit(g.x, g.y, 8);
             if (hit != null) {
                 if (!hit.unbreakable()) { // casse la brique comme une balle, puis disparait
@@ -1920,6 +2160,19 @@ final class Game {
                 stars.remove(i);
                 continue;
             }
+            if (!monsters.isEmpty() && sim.projectileHit(s.x, s.y, 9, s.vx, s.vy)) { // l'etoile explose sur un monstre
+                Brick near = firstBrickHit(s.x, s.y, 46);
+                if (near != null) {
+                    starExplode(near, paddles[s.owner], s.x, s.y);
+                } else {
+                    shake = Math.max(shake, 8);
+                    play(Sfx.STAR_EXPLODE);
+                    spawn(s.x, s.y, 36, 45, 360);
+                    sim.damageRect(s.x - 46, s.y - 30, s.x + 46, s.y + 30, s.x, s.y);
+                }
+                stars.remove(i);
+                continue;
+            }
             Brick hit = firstBrickHit(s.x, s.y, 9);
             if (hit != null) {
                 starExplode(hit, paddles[s.owner], s.x, s.y);
@@ -1931,6 +2184,7 @@ final class Game {
     /** L'etoile explose : la brique touchee et les 8 autour sont cassees (sauf les incassables). */
     private void starExplode(Brick center, Paddle owner, double x, double y) {
         scorer = owner;
+        zoneDamage(center);
         shake = Math.max(shake, 10);
         play(Sfx.STAR_EXPLODE);
         spawn(x, y, 40, 45, 380);
@@ -2043,7 +2297,7 @@ final class Game {
             p.drunkTimer = Rules.DRUNK_TIME;
             break;
         case LIFE:
-            p.lives = Math.min(Rules.MAX_LIVES, p.lives + 1);
+            p.lives = Math.min(settings.maxLives(), p.lives + 1);
             break;
         }
     }
@@ -2051,7 +2305,7 @@ final class Game {
     // ------------------------------------------------------------------ utilitaires
 
     /** Normalise la direction et evite les trajectoires qui s'eternisent le long d'un mur. */
-    private void fixDirection(Ball b) {
+    void fixDirection(Ball b) {
         double len = Math.hypot(b.dx, b.dy);
         if (len < 1e-9) {
             b.dx = twoPlayer ? 1 : 0;

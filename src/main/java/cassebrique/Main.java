@@ -124,6 +124,12 @@ public class Main extends Application {
             else common(stage, k);
             return;
         }
+        if (game.state == Game.State.SETTINGS) {
+            if (!down) return;
+            if (k == KeyCode.ESCAPE || k == KeyCode.M || k == KeyCode.ENTER || k == KeyCode.SPACE) game.closeSettings();
+            else common(stage, k);
+            return;
+        }
         if (game.state == Game.State.NET) { // ici le clavier sert a taper l'adresse : seules quelques touches agissent
             if (!down) return;
             if (k == KeyCode.ESCAPE || k == KeyCode.ENTER || k == KeyCode.BACK_SPACE || k == KeyCode.DELETE) game.netKey(k.name());

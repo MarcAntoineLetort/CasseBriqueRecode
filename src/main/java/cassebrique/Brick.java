@@ -2,7 +2,7 @@ package cassebrique;
 
 /** Une brique. Les briques mobiles bougent : x et y changent. */
 final class Brick {
-    enum Kind { NORMAL, STEEL, EXPLOSIVE, GOLD, BONUS, LIGHTNING, ROCK, BUTTON, PHASE, FROST, TIME, NIGHT, MOVER, TELEPORT, MALUS, RAINBOW, SWAP }
+    enum Kind { NORMAL, STEEL, EXPLOSIVE, GOLD, BONUS, LIGHTNING, ROCK, BUTTON, PHASE, FROST, TIME, NIGHT, MOVER, TELEPORT, MALUS, RAINBOW, SWAP, ALIEN, ICESHOT }
 
     /** Decor de la partie en cours (0 espace, 1 Mars, 2 aurore, 3 ocean) : choisit la teinte des briques normales. */
     static int theme;
@@ -62,6 +62,8 @@ final class Brick {
         case 'y': k = Kind.MALUS; break;
         case 'a': k = Kind.RAINBOW; break;
         case 'x': k = Kind.SWAP; break;
+        case 'A': k = Kind.ALIEN; break;
+        case 'j': k = Kind.ICESHOT; break;
         case 'l': k = Kind.BONUS; b = PowerUp.Type.LAVA; break;
         case 'v': k = Kind.BONUS; b = PowerUp.Type.DRUNK; break;
         case 'w': k = Kind.BONUS; b = PowerUp.Type.WIDE; break;
@@ -116,6 +118,8 @@ final class Brick {
         case MALUS: return 62;
         case RAINBOW: return 320;
         case SWAP: return 0;
+        case ALIEN: return 150;
+        case ICESHOT: return 205;
         case BONUS: return bonus.hue;
         default: return NORMAL_HUE[theme];
         }

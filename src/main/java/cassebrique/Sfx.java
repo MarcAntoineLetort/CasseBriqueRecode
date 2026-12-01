@@ -42,6 +42,11 @@ enum Sfx {
     RAINBOW(0.9, 2),      // brique arc-en-ciel utilisee
     SWAP(0.9, 2),         // brique d'echange : les balles changent de camp
     LAVA(0.9, 2),         // balle de lave : explosion autour de la brique touchee
+    ICE_SHOT(0.7, 1),     // brique de projectiles de glace cassee
+    MONSTER_SPAWN(0.6, 1), // un monstre sort de sa brique
+    MONSTER_HIT(0.7, 2),   // un monstre prend un coup
+    MONSTER_DIE(0.9, 2),   // un monstre disparait dans un trou noir
+    GULP(0.8, 2),          // le glouton avale la balle
     MENU_CLICK(0.6, 1);   // clic dans le menu
 
     final double volume;

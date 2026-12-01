@@ -41,6 +41,8 @@ final class Art {
         case MOVER: return Color.web("#8a8f9e");
         case MALUS: return Color.web("#f2e41c");
         case SWAP: return Color.web("#f4f4fb");
+        case ALIEN: return Color.web("#2c9a68");
+        case ICESHOT: return Color.web("#4a8fd0");
         case BONUS: return k.bonus.bad ? Color.web("#3a1018") : Color.hsb(k.bonus.hue, 0.8, 0.95);
         default: {
             int h = Math.min(Math.max(k.hp, 1), 3);
@@ -61,7 +63,7 @@ final class Art {
     private static boolean fixedLook(Brick.Kind kind) {
         switch (kind) {
         case NORMAL: case STEEL: case EXPLOSIVE: case GOLD: case BONUS: case LIGHTNING: case ROCK:
-        case FROST: case TIME: case NIGHT:
+        case FROST: case TIME: case NIGHT: case ALIEN: case ICESHOT:
             return true;
         default:
             return false;
@@ -248,6 +250,30 @@ final class Art {
             }
             gc.setFill(Color.WHITE);
             gc.fillOval(cx - 2, cy - 2, 4, 4);
+            break;
+        }
+        case ALIEN: { // oeuf tachete avec un oeil de reptile
+            gc.setFill(Color.web("#eaffdc"));
+            gc.fillOval(cx - 7, cy - 9.5, 14, 18);
+            gc.setFill(Color.web("#2c9a68"));
+            gc.fillOval(cx - 5, cy - 7, 3, 3);
+            gc.fillOval(cx + 2.4, cy + 2.5, 3, 3);
+            gc.fillOval(cx - 4, cy + 3.5, 2.4, 2.4);
+            gc.setFill(Color.web("#ffd84a"));
+            gc.fillOval(cx - 4, cy - 3.5, 8, 6);
+            gc.setFill(Color.web("#14141c"));
+            gc.fillOval(cx - 0.9, cy - 3.5, 1.8, 6);
+            break;
+        }
+        case ICESHOT: { // trois boules de glace
+            double[][] pts = { { -5.5, 3 }, { 5.5, 3 }, { 0, -5 } };
+            for (double[] pt : pts) {
+                gc.setFill(Color.web("#e3f6ff"));
+                gc.fillOval(cx + pt[0] - 4, cy + pt[1] - 4, 8, 8);
+                gc.setStroke(Color.web("#1f5f9c"));
+                gc.setLineWidth(1.1);
+                gc.strokeOval(cx + pt[0] - 4, cy + pt[1] - 4, 8, 8);
+            }
             break;
         }
         case TIME: { // sablier

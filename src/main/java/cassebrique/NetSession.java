@@ -621,6 +621,30 @@ final class NetSession {
                 d.writeFloat((float) o.vy);
                 d.writeFloat((float) o.t);
             }
+            d.writeByte(Math.min(12, g.monsters.size()));
+            int nmo = 0;
+            for (Monster m : g.monsters) {
+                if (nmo++ >= 12) break;
+                d.writeShort(m.id);
+                d.writeByte(m.type);
+                d.writeFloat((float) m.x);
+                d.writeFloat((float) m.y);
+                d.writeFloat((float) m.vx);
+                d.writeFloat((float) m.vy);
+                d.writeByte(Math.max(0, Math.min(3, m.hp)) | (m.attached ? 4 : 0) | (m.perched ? 8 : 0) | (m.dying >= 0 ? 16 : 0)
+                        | (m.held != null ? 32 : 0) | (m.tx + m.ty > 0 ? 64 : 0) | (m.held != null && m.held.owner == 1 ? 128 : 0));
+                d.writeByte(m.dx == 0 ? (m.dy > 0 ? 0 : 2) : (m.dx > 0 ? 1 : 3));
+            }
+            d.writeByte(Math.min(12, g.iceShots.size()));
+            int nis = 0;
+            for (IceShot o : g.iceShots) {
+                if (nis++ >= 12) break;
+                d.writeFloat((float) o.x);
+                d.writeFloat((float) o.y);
+                d.writeFloat((float) o.vx);
+                d.writeFloat((float) o.vy);
+                d.writeBoolean(o.returned);
+            }
             ev.flush();
             d.writeShort(evCount);
             d.write(evBuf.toByteArray());
@@ -737,6 +761,71 @@ final class NetSession {
             Star s = new Star(o & 1, d.readFloat(), d.readFloat(), d.readFloat(), d.readFloat());
             s.t = d.readFloat();
             g.stars.add(s);
+        }
+        int nmo = d.readUnsignedByte();
+        java.util.Set<Integer> seen = new java.util.HashSet<Integer>();
+        for (int i = 0; i < nmo; i++) {
+            int id = d.readUnsignedShort(), type = d.readUnsignedByte();
+            double x = d.readFloat(), y = d.readFloat(), vx = d.readFloat(), vy = d.readFloat();
+            int f = d.readUnsignedByte(), di = d.readUnsignedByte();
+            seen.add(id);
+            Monster m = null;
+            for (Monster o : g.monsters) {
+                if (o.id == id) {
+                    m = o;
+                    break;
+                }
+            }
+            if (m == null) {
+                m = new Monster();
+                m.id = id;
+                m.type = type;
+                m.hp = f & 3;
+                m.x = x;
+                m.y = y;
+                m.drawX = x;
+                m.drawY = y;
+                g.monsters.add(m);
+            }
+            int hp = f & 3;
+            if (hp < m.hp) { // il a pris un coup : animation d'ecrasement dans le sens de son recul
+                double l = Math.hypot(vx, vy);
+                m.hitT = 0;
+                m.hitAx = l > 1 ? vx / l : 0;
+                m.hitAy = l > 1 ? vy / l : -1;
+            }
+            m.hp = hp;
+            m.x = x;
+            m.y = y;
+            m.vx = vx;
+            m.vy = vy;
+            m.attached = (f & 4) != 0;
+            m.perched = (f & 8) != 0;
+            if ((f & 16) != 0 && m.dying < 0) m.dying = 0;
+            if ((f & 32) != 0) {
+                if (m.held == null) {
+                    m.held = new Ball();
+                    m.gulpT = 0;
+                }
+                m.held.owner = (f & 128) != 0 ? 1 : 0;
+            } else {
+                m.held = null;
+            }
+            int sgn = (f & 64) != 0 ? 1 : -1;
+            m.dx = di == 1 ? 1 : (di == 3 ? -1 : 0);
+            m.dy = di == 0 ? 1 : (di == 2 ? -1 : 0);
+            m.tx = m.dy != 0 ? sgn : 0;
+            m.ty = m.dx != 0 ? sgn : 0;
+        }
+        for (int i = g.monsters.size() - 1; i >= 0; i--) {
+            if (!seen.contains(g.monsters.get(i).id)) g.monsters.remove(i);
+        }
+        g.iceShots.clear();
+        int nis = d.readUnsignedByte();
+        for (int i = 0; i < nis; i++) {
+            IceShot o = new IceShot(d.readFloat(), d.readFloat(), d.readFloat(), d.readFloat());
+            o.returned = d.readBoolean();
+            g.iceShots.add(o);
         }
         int ne = d.readUnsignedShort();
         for (int i = 0; i < ne; i++) {

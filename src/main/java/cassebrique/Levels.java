@@ -24,6 +24,8 @@ import java.util.List;
  *  'H' temps (les briques detruites, sauf or et temps, reapparaissent)
  *  'N' nuit (tout devient noir 8 s)
  *  'P' teleportation (traversable, incassable ; la balle ressort d'une autre brique P)
+ *  'E' brique animal extraterrestre : libere un monstre (planeur, acrobate, glouton ou virevoltant)
+ *  'j' projectiles de glace : libere trois boules gelees envoyees vers la raquette (gelent les briques si on les renvoie)
  *  'y' malus jaune a tete de mort : une fois cassee, applique un malus au joueur ADVERSAIRE (en solo : a soi)
  *  'a' arc-en-ciel (comme la teleportation, mais les deux briques utilisees disparaissent ; il en faut 2 ou plus)
  *  'x' echange (duel) : au contact, les balles noires et blanches changent de proprietaire
@@ -192,9 +194,9 @@ final class Levels {
         solo("Bonus garantis",
 			"w.m.s.f.c.+...",
 			"22222222222222",
-			"3Z3333RR3333Z3",
-			"G1X1G1X1G1X1G1",
-			"11111111111111");
+			"3Z3333RR3E33Z3",
+			"G1X1GEXXX1X1G1",
+			"11E1##1111j111");
         solo("Pi\u00e8ges et mur",
 			"1r1u1m1n1u1r1w",
 			"22222222222222",
@@ -235,7 +237,7 @@ final class Levels {
 			"33333333333333",
 			"22222222222222",
 			"11111111111111");
-        soloFull("Fortifié",
+        soloFull("Fortifi\u00e9",
 			"222222222222222",
 			"1G11111111111G1",
 			"3.3.3.3.3.3.3.3",
@@ -266,7 +268,7 @@ final class Levels {
 			"#M..........o#",
 			"+33333333R333m",
 			"#o..........M#");
-		soloFull("Sidération",
+		soloFull("Sid\u00e9ration",
 			"333333l111#G11",
 			"3XGg+31211#G11",
 			"31a1H312XX#111",
@@ -276,7 +278,7 @@ final class Levels {
 			"I111111111111I",
 			"311+11w111a113",
 			"32222222222223");
-		soloFull("Précision récompensée",
+		soloFull("Pr\u00e9cision r\u00e9compens\u00e9e",
 			"33333R33c333G3",
 			"sG33333R333333",
 			"333R33333G333w",
@@ -427,7 +429,7 @@ final class Levels {
 			"XI11111III1N3G3N1III11111IX",
 			"+11g111111x13E31x111111g11+",
 			"1N11111###1133311###11111N1");
-		duel("Dernière cible",
+		duel("Derni\u00e8re cible",
 			"11tG11w111XXX1111f11y11",
 			"1+t+11111E1a1111111G111",
 			"1.2222222222222222s22.1",
@@ -447,7 +449,7 @@ final class Levels {
 			"..........#33333#..........",
 			"22222222r.P+vGv+P.r22222222",
 			"2s2l222Gy.#33333#.yG222l2s2");
-		duel("Déchaînement des éléments",
+		duel("D\u00e9cha\u00eenement des \u00e9l\u00e9ments",
 			"....3.33333G+.Z33aH33.yR33l",
 			"...3.33l333I.3333333.I3G3Z3",
 			"..3.33G333I.333G333.I333u33",
@@ -467,6 +469,5 @@ final class Levels {
 			"111Z222s3333s222Z111",
 			"Z1w1222233a322221w1Z",
 			"111c2Z22e33e22Z2c111");
-			
     }
 }

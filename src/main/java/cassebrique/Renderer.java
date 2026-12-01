@@ -23,7 +23,8 @@ final class Renderer {
         gc.translate((w - Game.W * s) / 2, (h - Game.H * s) / 2);
         gc.scale(s, s);
 
-        boolean menuLike = g.state == Game.State.MENU || g.state == Game.State.INFO || g.state == Game.State.NET;
+        boolean menuLike = g.state == Game.State.MENU || g.state == Game.State.INFO || g.state == Game.State.NET
+                || g.state == Game.State.SETTINGS;
         boolean duel = g.twoPlayer && !menuLike;
         Brick.theme = menuLike ? 0 : g.theme; // teinte des briques normales selon le decor
         Art.setSpriteScale(s);
@@ -39,6 +40,9 @@ final class Renderer {
             break;
         case NET:
             NetScreen.draw(gc, g);
+            break;
+        case SETTINGS:
+            SettingsScreen.draw(gc, g);
             break;
         case RESULTS:
             gc.save();
@@ -79,6 +83,7 @@ final class Renderer {
         for (Brick k : g.bricks) {
             if (k.alive) Art.brick(gc, k, g.time);
         }
+        for (int i = 0, n = g.monsters.size(); i < n; i++) MonsterArt.draw(gc, g.monsters.get(i), g.balls, g.time);
         boolean night = g.nightTimer > 0;
         if (night) drawNight(gc, g);
 
@@ -91,6 +96,7 @@ final class Renderer {
         if (!night) { // en pleine nuit, les bonus qui tombent sont invisibles
             for (PowerUp u : g.powerUps) Art.capsule(gc, u.type, u.x, u.y + Math.sin(u.t * 8) * 1.5, u.t);
         }
+        for (int i = 0, n = g.iceShots.size(); i < n; i++) MonsterArt.drawIce(gc, g.iceShots.get(i));
         for (Ghost gh : g.ghosts) drawGhost(gc, gh, g.time);
         for (Star st : g.stars) drawStar(gc, st);
         for (Ball b : g.balls) drawBall(gc, g, b);
@@ -423,13 +429,15 @@ final class Renderer {
         Theme.center(gc, "NIVEAU " + Levels.number(g.level) + "  -  " + Levels.get(g.level).name, Game.W / 2, 28,
                 Theme.SMALL, Theme.SOFT);
 
-        for (int i = 0; i < p.lives; i++) {
+        int shown = p.lives > 7 ? 1 : p.lives;
+        for (int i = 0; i < shown; i++) {
             double x = Game.W - 30 - i * 24;
             gc.setFill(Color.rgb(170, 210, 255, 0.2));
             gc.fillOval(x - 11, 17, 22, 22);
             gc.setFill(Color.WHITE);
             gc.fillOval(x - 7, 21, 14, 14);
         }
+        if (p.lives > 7) Theme.right(gc, "x" + p.lives, Game.W - 48, 28, Theme.HUD, Theme.WHITE);
 
         double y = timers(gc, p, 20, Game.H - 14);
         timerBar(gc, "RALENTI", g.slowTimer, Rules.SLOW_TIME, 20, y, 270, 0.8);
@@ -462,11 +470,13 @@ final class Renderer {
             Theme.left(gc, "(vous)", x + 14 + (white ? 74 : 62), 31, Theme.TINY, white ? Color.web("#555a78") : Color.web("#aab4ee"));
         }
         Paddle p = g.paddles[player];
-        for (int i = 0; i < p.lives; i++) { // balles restantes
+        boolean many = p.lives > 5; // au-dela de 5 vies : une balle et le nombre (sinon les balles masquent le nom)
+        for (int i = 0; i < (many ? 1 : p.lives); i++) { // balles restantes
             double bx = x + 186 - i * 18;
             gc.setFill(white ? Theme.INK : Theme.PAPER);
             gc.fillOval(bx - 7, 22, 14, 14);
         }
+        if (many) Theme.right(gc, "x" + p.lives, x + 166, 29, Theme.HUD, white ? Theme.INK : Theme.PAPER);
     }
 
     /** Barres de duree des effets d'une raquette ; renvoie le y suivant disponible. */
@@ -579,7 +589,9 @@ final class Renderer {
             Theme.center(gc, "Clic sur un niveau : duel \u00e0 deux sur ce clavier", Game.W / 2, 522, Theme.SMALL, Theme.SOFT);
         }
         button(gc, Game.INFO_X, Game.INFO_Y, Game.INFO_W, Game.INFO_H, g.hoverInfoBtn);
-        Theme.center(gc, "INFORMATIONS", Game.W / 2, Game.INFO_Y + Game.INFO_H / 2, Theme.MED, Theme.WHITE);
+        Theme.center(gc, "INFORMATIONS", Game.INFO_X + Game.INFO_W / 2, Game.INFO_Y + Game.INFO_H / 2, Theme.MED, Theme.WHITE);
+        button(gc, Game.SET_X, Game.SET_Y, Game.SET_W, Game.SET_H, g.hoverSettingsBtn);
+        Theme.center(gc, "PARAM\u00c8TRES", Game.SET_X + Game.SET_W / 2, Game.SET_Y + Game.SET_H / 2, Theme.MED, Theme.WHITE);
         if (connected) {
             button(gc, Game.DISC_X, Game.DISC_Y, Game.DISC_W, Game.DISC_H, g.hoverDisc);
             Theme.center(gc, "D\u00e9connecter", Game.DISC_X + Game.DISC_W / 2, Game.DISC_Y + Game.DISC_H / 2, Theme.SMALL_BOLD, Theme.WHITE);
@@ -745,7 +757,7 @@ final class Renderer {
             Theme.left(gc, "Monter : fl\u00e8che haut", 520, 272, Theme.SMALL, Theme.WHITE);
             Theme.left(gc, "Descendre : fl\u00e8che bas", 520, 298, Theme.SMALL, Theme.WHITE);
             Theme.left(gc, "Relancer / \u00e9toile : ENTR\u00c9E", 520, 324, Theme.SMALL, Theme.WHITE);
-            Theme.center(gc, "Chacun a sa balle et " + Rules.LIVES + " vies ; elle part toute seule apr\u00e8s le d\u00e9compte.", Game.W / 2, 378, Theme.SMALL_BOLD, Theme.WHITE);
+            Theme.center(gc, "Chacun a sa balle et " + g.settings.startLives + " vies ; elle part toute seule apr\u00e8s le d\u00e9compte.", Game.W / 2, 378, Theme.SMALL_BOLD, Theme.WHITE);
             Theme.center(gc, "Balle sortie de votre c\u00f4t\u00e9 : une vie en moins.", Game.W / 2, 402, Theme.SMALL, Theme.SOFT);
             Theme.center(gc, "Balle sortie du c\u00f4t\u00e9 adverse : l'adversaire perd " + Rules.DUEL_PENALTY + " points.", Game.W / 2, 424, Theme.SMALL, Theme.SOFT);
         }

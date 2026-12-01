@@ -27,6 +27,11 @@ final class Storage {
             g.highScore = parse(p.getProperty("highScore"));
             for (int i = 0; i < g.levelBest.length; i++) g.levelBest[i] = parse(p.getProperty("best." + Levels.get(i).name));
             g.muted = "true".equals(p.getProperty("muted"));
+            Settings se = g.settings;
+            se.dropIdx = (int) Math.max(0, Math.min(Settings.DROP_STEPS.length - 1, parse(p.getProperty("dropIdx", String.valueOf(Settings.DROP_DEFAULT)))));
+            se.ballAccel = !"false".equals(p.getProperty("ballAccel"));
+            se.startLives = Math.max(Settings.MIN_LIVES, Math.min(Settings.MAX_LIVES, p.getProperty("startLives") == null ? Rules.LIVES : parse(p.getProperty("startLives"))));
+            se.fairBonus = "true".equals(p.getProperty("fairBonus"));
             String la = p.getProperty("lastAddress");
             if (la != null) g.net.lastAddress = la;
         } catch (IOException e) {
@@ -46,6 +51,10 @@ final class Storage {
             for (int i = 0; i < g.levelBest.length; i++) p.setProperty("best." + Levels.get(i).name, String.valueOf(g.levelBest[i]));
             p.setProperty("muted", String.valueOf(g.muted));
             p.setProperty("lastAddress", g.net.lastAddress);
+            p.setProperty("dropIdx", String.valueOf(g.settings.dropIdx));
+            p.setProperty("ballAccel", String.valueOf(g.settings.ballAccel));
+            p.setProperty("startLives", String.valueOf(g.settings.startLives));
+            p.setProperty("fairBonus", String.valueOf(g.settings.fairBonus));
             out = new FileOutputStream(FILE);
             p.store(out, "Casse-Brique");
         } catch (IOException e) {

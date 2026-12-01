@@ -6,6 +6,7 @@ final class Ball {
 
     double x, y, dx, dy;
     boolean stuck, dead;
+    boolean eaten;      // avalee par un monstre : retiree du jeu sans compter comme perdue
     double speedNow;    // vitesse courante en px/s (transmise a l'invite)
     double speed;       // invite : vitesse recue, pour la prediction entre deux images
     double wobble;      // phase de l'oscillation (malus ivresse)
