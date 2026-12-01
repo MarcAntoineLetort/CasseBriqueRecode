@@ -24,7 +24,7 @@ import java.util.List;
  *  'H' temps (les briques detruites, sauf or et temps, reapparaissent)
  *  'N' nuit (tout devient noir 8 s)
  *  'P' teleportation (traversable, incassable ; la balle ressort d'une autre brique P)
- *  'E' brique animal extraterrestre : libere un monstre (planeur, acrobate, glouton ou virevoltant)
+ *  'A' brique animal extraterrestre : libere un monstre (planeur, acrobate, glouton ou virevoltant)
  *  'j' projectiles de glace : libere trois boules gelees envoyees vers la raquette (gelent les briques si on les renvoie)
  *  'y' malus jaune a tete de mort : une fois cassee, applique un malus au joueur ADVERSAIRE (en solo : a soi)
  *  'a' arc-en-ciel (comme la teleportation, mais les deux briques utilisees disparaissent ; il en faut 2 ou plus)
@@ -194,9 +194,9 @@ final class Levels {
         solo("Bonus garantis",
 			"w.m.s.f.c.+...",
 			"22222222222222",
-			"3Z3333RR3E33Z3",
-			"G1X1GEXXX1X1G1",
-			"11E1##1111j111");
+			"3Z3333RR3A33Z3",
+			"G1X1GAXXX1X1G1",
+			"11A1##1111j111");
         solo("Pi\u00e8ges et mur",
 			"1r1u1m1n1u1r1w",
 			"22222222222222",
@@ -427,24 +427,24 @@ final class Levels {
 			"XI11133...3G333G3...33111IX",
 			"11X1133...3w333w3...3311X11",
 			"XI11111III1N3G3N1III11111IX",
-			"+11g111111x13E31x111111g11+",
+			"+11g111111x13A31x111111g11+",
 			"1N11111###1133311###11111N1");
 		duel("Derni\u00e8re cible",
 			"11tG11w111XXX1111f11y11",
-			"1+t+11111E1a1111111G111",
+			"1+t+11111A1a1111111G111",
 			"1.2222222222222222s22.1",
 			"s.22BG2222TTTc2Gttt22.u",
 			"1.22333333TGT33333322.1",
 			"u.22tttG2cTTT2222GB22.s",
 			"1.22s2222222222222222.1",
-			"111G1111111a1E11111+t+1",
+			"111G1111111a1A11111+t+1",
 			"11y11f1111XXX1111w11tG1");
 		duel("Passes",
 			"3333#.33cu+3GlG3+uc33.#3333",
 			"3+GwP.333333333333333.PwG+3",
 			"3333#M...............o#3333",
 			"......333.3G3m333.333......",
-			"22G22.3G3.333E3G3.3G3.22G22",
+			"22G22.3G3.333A3G3.3G3.22G22",
 			"22G22.333.........333.22G22",
 			"..........#33333#..........",
 			"22222222r.P+vGv+P.r22222222",
