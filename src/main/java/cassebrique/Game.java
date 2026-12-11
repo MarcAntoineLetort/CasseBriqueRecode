@@ -1903,7 +1903,7 @@ final class Game {
             s.x += s.vx * dt;
             s.y += s.vy * dt;
             s.t += dt;
-            if (!s.returned) iceBounceWalls(s);
+            iceBounceWalls(s); // murs non mortels : pour toutes les boules, renvoyees ou non
             if (s.x < -30 || s.x > W + 30 || s.y < TOP - 30 || s.y > H + 30 || s.t > ICE_LIFE) {
                 iceShots.remove(i);
                 continue;

@@ -225,6 +225,8 @@ final class Monsters {
             return;
         }
         double sp = m.type == Monster.CLIMBER ? 46 : 34;
+        double ox = m.x, oy = m.y; // etat appuye du pas precedent (pour revenir en arriere au bord d'une brique)
+        int odx = m.dx, ody = m.dy, otx = m.tx, oty = m.ty;
         m.x += m.tx * sp * dt;
         m.y += m.ty * sp * dt;
         if (solidAt(m.x + m.tx * (R + 2), m.y + m.ty * (R + 2))) { // coin rentrant : il monte sur la paroi
@@ -241,24 +243,124 @@ final class Monsters {
                 m.jumpGrace = 0.1;
                 return;
             }
-            int ndx = -m.tx, ndy = -m.ty, ntx = m.dx, nty = m.dy; // coin sortant : il contourne la brique
-            m.x += m.tx * (R + 1) + m.dx * (R + 2);
-            m.y += m.ty * (R + 1) + m.dy * (R + 2);
-            m.dx = ndx;
-            m.dy = ndy;
-            m.tx = ntx;
-            m.ty = nty;
-            sup = supportBrick(m);
-            if (sup == null) { // plus rien sous les pattes : il tombe
+            // bord d'une brique : on revient a la position appuyee, puis il fait demi-tour, saute vers une autre brique
+            // ou contourne le coin (escalade) ; il ne tombe plus que si rien ne lui est possible
+            m.x = ox;
+            m.y = oy;
+            m.dx = odx;
+            m.dy = ody;
+            m.tx = otx;
+            m.ty = oty;
+            Brick b = supportBrick(m);
+            if (b == null) { // ne devrait pas arriver : plus d'appui du tout
                 m.attached = false;
                 m.jumpGrace = 0.1;
                 return;
             }
+            double r = g.rnd.nextDouble();
+            if (r < EDGE_TURN) {
+                turnBack(m);
+            } else if (r < EDGE_TURN + EDGE_JUMP && tryJump(m, true)) {
+                return;
+            } else if (!wrapCorner(m, b)) {
+                turnBack(m);
+            }
+            sup = supportBrick(m);
+            if (sup == null) sup = b;
         }
         m.support = sup;
         snap(m);
         resolve(m);
         bounds(m, false);
+    }
+
+    private static final double EDGE_TURN = 0.25, EDGE_JUMP = 0.15; // au bord d'une brique : demi-tour / saut (sinon escalade)
+
+    private void turnBack(Monster m) {
+        m.tx = -m.tx;
+        m.ty = -m.ty;
+        m.aiT = Math.max(m.aiT, 0.8 + g.rnd.nextDouble()); // on ne le laisse pas rebrousser chemin aussitot
+    }
+
+    /**
+     * Contourne le coin de la brique sur laquelle il marche : il passe de la face qu'il parcourait a la face voisine
+     * (dessus -> cote -> dessous...). La position est calculee d'apres la geometrie reelle de la brique.
+     */
+    private boolean wrapCorner(Monster m, Brick b) {
+        double nx, ny;
+        if (m.dx == 0) { // il marche sur le dessus ou le dessous : la nouvelle face est le bout de la brique
+            double edge = m.tx > 0 ? b.x + b.w : b.x, face = m.dy > 0 ? b.y : b.y + b.h;
+            nx = edge + m.tx * R;
+            ny = face + m.dy * 4;
+        } else {         // il marche sur un flanc : la nouvelle face est le dessus ou le dessous
+            double edge = m.ty > 0 ? b.y + b.h : b.y, face = m.dx > 0 ? b.x : b.x + b.w;
+            nx = face + m.dx * 4;
+            ny = edge + m.ty * R;
+        }
+        int ndx = -m.tx, ndy = -m.ty, ntx = m.dx, nty = m.dy;
+        double sx = m.x, sy = m.y;
+        int sdx = m.dx, sdy = m.dy, stx = m.tx, sty = m.ty;
+        m.x = nx;
+        m.y = ny;
+        m.dx = ndx;
+        m.dy = ndy;
+        m.tx = ntx;
+        m.ty = nty;
+        if (supportBrick(m) != null && free(m.x, m.y)) return true;
+        m.x = sx; // coin impossible (une autre brique gene, bord de l'ecran...) : on annule
+        m.y = sy;
+        m.dx = sdx;
+        m.dy = sdy;
+        m.tx = stx;
+        m.ty = sty;
+        return false;
+    }
+
+    /** Saute vers une autre brique, mais seulement si une trajectoire calculee l'y fait atterrir. */
+    private boolean tryJump(Monster m, boolean forward) {
+        Brick cur = supportBrick(m);
+        double[] ns = { 150, 210, 270 };
+        double[] tcs = forward ? new double[] { 60, 100, 140, 180, 230 } : new double[] { -120, -60, 0, 60, 120, 180 };
+        List<double[]> ok = new ArrayList<double[]>();
+        for (double n : ns) {
+            for (double tc : tcs) {
+                double vx = -m.dx * n + m.tx * tc, vy = -m.dy * n + m.ty * tc;
+                if (landing(m, vx, vy, cur) != null) ok.add(new double[] { vx, vy });
+            }
+        }
+        if (ok.isEmpty()) return false;
+        double[] v = ok.get(g.rnd.nextInt(ok.size()));
+        m.attached = false;
+        m.jumpGrace = 0.3;
+        m.vx = v[0];
+        m.vy = v[1];
+        return true;
+    }
+
+    /** Simule un saut (memes lois que freeMove) et renvoie la brique, autre que `from`, sur le dessus de laquelle il se poserait. */
+    private Brick landing(Monster m, double vx, double vy, Brick from) {
+        double x = m.x, y = m.y, dt = 1.0 / 30;
+        for (int i = 1; i <= 100; i++) {
+            vy = Math.min(TERMINAL, vy + GRAVITY * dt);
+            vx *= 1 - Math.min(1, dt * 0.6);
+            x += vx * dt;
+            y += vy * dt;
+            if (!g.twoPlayer) x = Game.clamp(x, R, Game.W - R);
+            if (y < Game.TOP + R) {
+                y = Game.TOP + R;
+                if (vy < 0) vy = 0;
+            }
+            if (x < -30 || x > Game.W + 30 || y > Game.H) return null;
+            for (Brick k : g.bricks) {
+                if (!k.isSolid()) continue;
+                double cx = Game.clamp(x, k.x, k.x + k.w), cy = Game.clamp(y, k.y, k.y + k.h);
+                if ((x - cx) * (x - cx) + (y - cy) * (y - cy) >= (R - 0.5) * (R - 0.5)) continue;
+                if (k == from && i * dt < 0.3) continue;             // il quitte sa propre brique
+                if (vy > 0 && y < k.y + 2 && k != from && i * dt >= 0.3) return k; // se pose sur le dessus d'une autre brique
+                return null;                                          // heurte un flanc ou le dessous : atterrissage incertain
+            }
+        }
+        return null;
     }
 
     private void decide(Monster m) {
@@ -269,12 +371,8 @@ final class Monsters {
             m.ty = -m.ty;
         } else if (r < 0.50) {
             m.pauseT = 0.5 + g.rnd.nextDouble() * 0.8;
-        } else if (r < (m.type == Monster.CLIMBER ? 0.64 : 0.55)) { // petit saut vers une autre brique
-            m.attached = false;
-            m.jumpGrace = 0.3;
-            m.vx = -m.dx * 230 + m.tx * (60 + g.rnd.nextDouble() * 60);
-            m.vy = -m.dy * 230 + m.ty * (60 + g.rnd.nextDouble() * 60);
-            if (m.vy > -60 && m.dy != 0) m.vy = -120;
+        } else if (r < (m.type == Monster.CLIMBER ? 0.64 : 0.55)) { // petit saut vers une autre brique, seulement s'il y atterrit
+            if (!tryJump(m, false)) m.pauseT = 0.4 + g.rnd.nextDouble() * 0.4;
         }
     }
 
