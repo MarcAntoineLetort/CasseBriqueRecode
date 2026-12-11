@@ -113,7 +113,7 @@ final class Levels {
 
     static {
 
-        solo("Premiers pas",
+     solo("Premiers pas",
 			"11111111111111",
 			"1G1111111111G1",
 			"11111111111111",

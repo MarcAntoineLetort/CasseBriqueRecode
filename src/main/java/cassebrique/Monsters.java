@@ -708,6 +708,7 @@ final class Monsters {
         b.clearTrail();
         g.fixDirection(b);
         g.balls.add(b);
+        g.releaseMulti(b); // multi-balles ramasses pendant qu'elle etait avalee
         g.spawn(b.x, b.y, 8, 330, 170);
         g.play(Sfx.LAUNCH);
         if (hurt) {

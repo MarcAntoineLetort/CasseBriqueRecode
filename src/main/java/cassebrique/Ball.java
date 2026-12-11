@@ -12,6 +12,7 @@ final class Ball {
     double wobble;      // phase de l'oscillation (malus ivresse)
     double tpCooldown;  // apres une teleportation : evite de rebondir de brique en brique
     double stickOffset; // position de la balle collee, relative au centre de la raquette
+    int pendingMulti;   // multi-balles ramasses pendant qu'elle etait collee ou avalee : appliques a sa liberation (hote uniquement)
     int owner;          // index du joueur qui l'a touchee en dernier (0 en solo)
     int lostSide = -1;  // duel : cote par lequel elle est sortie (0 = gauche, 1 = droite)
 

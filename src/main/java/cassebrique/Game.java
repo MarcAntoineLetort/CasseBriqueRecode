@@ -831,10 +831,11 @@ final class Game {
 
     /** Solo : premier lancement ou apres une balle perdue, angle legerement aleatoire. */
     private void launch() {
-        for (Ball b : balls) {
+        for (Ball b : new ArrayList<Ball>(balls)) {
             if (!b.stuck) continue;
             b.stuck = false;
             setDir(b, paddles[b.owner], (rnd.nextDouble() - 0.5) * 0.5);
+            releaseMulti(b);
         }
         play(Sfx.LAUNCH);
         state = State.PLAYING;
@@ -842,23 +843,25 @@ final class Game {
 
     /** Duel : a la fin du decompte, la balle du joueur part vers l'adversaire. */
     private void autoLaunch(Paddle p) {
-        for (Ball b : balls) {
+        for (Ball b : new ArrayList<Ball>(balls)) {
             if (!b.stuck || b.owner != p.index) continue;
             b.stuck = false;
             setDir(b, p, (rnd.nextDouble() - 0.5) * 0.5);
+            releaseMulti(b);
         }
     }
 
     /** Relance les balles collees ou en attente de service (only = joueur concerne, -1 = tous). */
     private boolean releaseStuck(int only) {
         boolean any = false;
-        for (Ball b : balls) {
+        for (Ball b : new ArrayList<Ball>(balls)) {
             if (!b.stuck || (only >= 0 && b.owner != only)) continue;
             Paddle p = paddles[b.owner];
             if (p.serveTimer > 0) continue; // decompte pas fini
             double rel = clamp(b.stickOffset / (p.len / 2), -1, 1);
             setDir(b, p, rel * 1.05 + (rel == 0 ? (rnd.nextDouble() - 0.5) * 0.4 : 0));
             b.stuck = false;
+            releaseMulti(b);
             any = true;
         }
         if (any) play(Sfx.LAUNCH);
@@ -2351,6 +2354,52 @@ final class Game {
         }
     }
 
+    private static final int MAX_BALLS = 10;
+
+    /** Nouvelle balle partant de la balle b, deviee de +/- 0,4 rad. */
+    private Ball splitOff(Ball b, int side) {
+        Ball n = new Ball();
+        n.x = b.x;
+        n.y = b.y;
+        n.owner = b.owner;
+        double a = Math.atan2(b.dy, b.dx) + side * 0.4;
+        n.dx = Math.cos(a);
+        n.dy = Math.sin(a);
+        fixDirection(n);
+        return n;
+    }
+
+    /**
+     * Applique a une balle qui vient d'etre relachee (decollee de la raquette ou recrachee par un glouton) les
+     * multi-balles ramasses pendant qu'elle ne pouvait pas etre multipliee. Chaque bonus ajoute deux balles a chaque balle.
+     */
+    void releaseMulti(Ball b) {
+        int k = b.pendingMulti;
+        if (k <= 0) return;
+        b.pendingMulti = 0;
+        int owned = 0;
+        for (Ball o : balls) {
+            if (o.owner == b.owner) owned++;
+        }
+        if (!balls.contains(b)) owned++;
+        List<Ball> group = new ArrayList<Ball>();
+        group.add(b);
+        List<Ball> all = new ArrayList<Ball>();
+        for (int r = 0; r < k; r++) {
+            List<Ball> add = new ArrayList<Ball>();
+            for (Ball o : group) {
+                for (int s = -1; s <= 1; s += 2) {
+                    if (owned + all.size() + add.size() >= MAX_BALLS) break;
+                    add.add(splitOff(o, s));
+                }
+            }
+            group.addAll(add);
+            all.addAll(add);
+        }
+        balls.addAll(all);
+        if (!all.isEmpty()) spawn(b.x, b.y, 10, 190, 170);
+    }
+
     private void apply(PowerUp.Type type, Paddle p) {
         if (!type.bad) p.award(CAT_BONUS, Rules.CATCH_BONUS);
         spawn(p.vertical ? p.face : p.pos, p.vertical ? p.pos : p.face, 16, type.hue, 220);
@@ -2369,19 +2418,18 @@ final class Game {
                 if (o.owner == p.index) owned++;
             }
             for (Ball b : balls) {
-                if (b.stuck || b.owner != p.index) continue;
-                for (int s = -1; s <= 1; s += 2) {
-                    if (owned + extra.size() >= 10) break;
-                    Ball n = new Ball();
-                    n.x = b.x;
-                    n.y = b.y;
-                    n.owner = b.owner;
-                    double a = Math.atan2(b.dy, b.dx) + s * 0.4;
-                    n.dx = Math.cos(a);
-                    n.dy = Math.sin(a);
-                    fixDirection(n);
-                    extra.add(n);
+                if (b.owner != p.index) continue;
+                if (b.stuck) { // balle collee a la raquette : le bonus s'appliquera quand elle sera relachee
+                    b.pendingMulti++;
+                    continue;
                 }
+                for (int s = -1; s <= 1; s += 2) {
+                    if (owned + extra.size() >= MAX_BALLS) break;
+                    extra.add(splitOff(b, s));
+                }
+            }
+            for (Monster m : monsters) { // balle avalee par un glouton : idem, a sa liberation
+                if (m.held != null && m.held.owner == p.index) m.held.pendingMulti++;
             }
             balls.addAll(extra);
             break;
