@@ -1883,19 +1883,28 @@ final class Game {
         double tx = target.vertical ? target.face : target.pos, ty = target.vertical ? target.pos : target.face;
         double base = Math.atan2(ty - cy, tx - cx);
         for (double off : new double[] { -0.22, 0, 0.22 }) {
-            iceShots.add(new IceShot(cx, cy, Math.cos(base + off) * 270, Math.sin(base + off) * 270));
+            IceShot s = new IceShot(cx, cy, Math.cos(base + off) * ICE_SPEED, Math.sin(base + off) * ICE_SPEED);
+            s.target = target.index;
+            s.aim = off * 2.2; // -0.48 / 0 / +0.48 de la demi-longueur de la raquette
+            iceShots.add(s);
         }
         spawn(cx, cy, 14, 200, 200);
         play(Sfx.ICE_SHOT);
     }
 
+    private static final double ICE_SPEED = 270;
+    private static final double ICE_TURN = 0.15;    // rad/s maximum : un suivi leger, pas un missile
+    private static final double ICE_LIFE = 15;      // securite : une boule qui rebondit trop longtemps disparait
+
     private void updateIceShots(double dt) {
         for (int i = iceShots.size() - 1; i >= 0; i--) {
             IceShot s = iceShots.get(i);
+            if (!s.returned) iceFollow(s, dt);
             s.x += s.vx * dt;
             s.y += s.vy * dt;
             s.t += dt;
-            if (s.x < -30 || s.x > W + 30 || s.y < TOP - 30 || s.y > H + 30) {
+            if (!s.returned) iceBounceWalls(s);
+            if (s.x < -30 || s.x > W + 30 || s.y < TOP - 30 || s.y > H + 30 || s.t > ICE_LIFE) {
                 iceShots.remove(i);
                 continue;
             }
@@ -1906,14 +1915,121 @@ final class Game {
                     break;
                 }
             }
-            if (bounced || !s.returned) continue; // tant qu'elle n'est pas renvoyee, la boule traverse les briques
-            Brick hit = firstBrickHit(s.x, s.y, 8);
-            if (hit != null) {
+            if (bounced) continue;
+            Brick hit = firstBrickHit(s.x, s.y, s.returned ? 8 : IceShot.R);
+            if (hit == null) continue;
+            if (s.returned) { // renvoyee : elle gele la brique touchee, rebondit dessus et redevient une boule "neuve"
                 freezeBlock(hit);
                 spawn(s.x, s.y, 12, 195, 170);
-                iceShots.remove(i);
+                iceBounceBrick(s, hit, false);
+                double l = Math.hypot(s.vx, s.vy);
+                if (l > 1e-6) {
+                    s.vx = s.vx / l * ICE_SPEED;
+                    s.vy = s.vy / l * ICE_SPEED;
+                }
+                s.returned = false; // etat initial : rebonds sur les briques, leger suivi de la raquette, nouveau renvoi possible
+                s.target = nearestPaddle(s.x, s.y);
+                s.aim = rnd.nextDouble() - 0.5;
+            } else {          // pas encore renvoyee : elle rebondit comme une balle classique
+                iceBounceBrick(s, hit, true);
             }
         }
+    }
+
+    /** Avant son premier renvoi, la boule s'incurve doucement vers la raquette visee (virage limite, arret a l'approche). */
+    private void iceFollow(IceShot s, double dt) {
+        Paddle p = paddles[Math.min(s.target, paddles.length - 1)];
+        double v = p.vertical ? s.vx : s.vy;
+        if (p.toward * v <= 0) return;                                       // elle s'eloigne de la raquette
+        double ahead = p.toward * (p.face - (p.vertical ? s.x : s.y));
+        if (ahead < 40) return;                                              // trop pres : on ne corrige plus
+        double along = p.pos + s.aim * p.len / 2;
+        double tx = p.vertical ? p.face : along, ty = p.vertical ? along : p.face;
+        double want = Math.atan2(ty - s.y, tx - s.x), cur = Math.atan2(s.vy, s.vx);
+        double d = Math.atan2(Math.sin(want - cur), Math.cos(want - cur));
+        cur += clamp(d, -ICE_TURN * dt, ICE_TURN * dt);
+        double sp = Math.hypot(s.vx, s.vy);
+        s.vx = Math.cos(cur) * sp;
+        s.vy = Math.sin(cur) * sp;
+    }
+
+    /** Murs non mortels : solo = gauche, droite et plafond ; duel = plafond et sol (les cotes sont les camps). */
+    private void iceBounceWalls(IceShot s) {
+        boolean b = false;
+        if (!twoPlayer) {
+            if (s.x - IceShot.R < 0) {
+                s.x = IceShot.R;
+                s.vx = Math.abs(s.vx);
+                b = true;
+            } else if (s.x + IceShot.R > W) {
+                s.x = W - IceShot.R;
+                s.vx = -Math.abs(s.vx);
+                b = true;
+            }
+            if (s.y - IceShot.R < TOP) {
+                s.y = TOP + IceShot.R;
+                s.vy = Math.abs(s.vy);
+                b = true;
+            }
+        } else {
+            if (s.y - IceShot.R < TOP) {
+                s.y = TOP + IceShot.R;
+                s.vy = Math.abs(s.vy);
+                b = true;
+            } else if (s.y + IceShot.R > H) {
+                s.y = H - IceShot.R;
+                s.vy = -Math.abs(s.vy);
+                b = true;
+            }
+        }
+        if (b) play(Sfx.WALL);
+    }
+
+    /** Rebond d'une boule de glace sur une brique (cercle contre rectangle), sans aucun degat. */
+    private void iceBounceBrick(IceShot s, Brick k, boolean sound) {
+        double cx = clamp(s.x, k.x, k.x + k.w), cy = clamp(s.y, k.y, k.y + k.h);
+        double dx = s.x - cx, dy = s.y - cy, d2 = dx * dx + dy * dy, nx, ny;
+        if (d2 > 1e-9) {
+            double d = Math.sqrt(d2);
+            nx = dx / d;
+            ny = dy / d;
+        } else { // centre dans la brique : on ressort par le cote le moins profond
+            double l = s.x - k.x, r = k.x + k.w - s.x, t = s.y - k.y, bt = k.y + k.h - s.y;
+            double mn = Math.min(Math.min(l, r), Math.min(t, bt));
+            nx = 0;
+            ny = 0;
+            if (mn == t) ny = -1;
+            else if (mn == bt) ny = 1;
+            else if (mn == l) nx = -1;
+            else nx = 1;
+        }
+        s.x = cx + nx * (IceShot.R + 0.05);
+        s.y = cy + ny * (IceShot.R + 0.05);
+        if (d2 <= 1e-9) { // reste a l'interieur : on repousse franchement
+            s.x = nx != 0 ? (nx < 0 ? k.x : k.x + k.w) + nx * (IceShot.R + 0.05) : s.x;
+            s.y = ny != 0 ? (ny < 0 ? k.y : k.y + k.h) + ny * (IceShot.R + 0.05) : s.y;
+        }
+        double dot = s.vx * nx + s.vy * ny;
+        if (dot < 0) {
+            s.vx -= 2 * dot * nx;
+            s.vy -= 2 * dot * ny;
+        }
+        if (sound) play(Sfx.WALL);
+    }
+
+    /** Index de la raquette la plus proche d'un point (en duel : celle du camp le plus proche). */
+    private int nearestPaddle(double x, double y) {
+        int best = 0;
+        double bd = 1e18;
+        for (int i = 0; i < paddles.length; i++) {
+            Paddle p = paddles[i];
+            double d = Math.abs(p.vertical ? x - p.face : y - p.face);
+            if (d < bd) {
+                bd = d;
+                best = i;
+            }
+        }
+        return best;
     }
 
     /** Renvoi d'une boule de glace par une raquette (elle gelera alors la premiere brique touchee). */
@@ -1935,6 +2051,7 @@ final class Game {
             s.y = p.face - p.toward * 9;
         }
         s.returned = true;
+        s.t = 0; // la duree de vie repart de zero a chaque renvoi
         spawn(s.x, s.y, 6, 195, 150);
         play(Sfx.PADDLE);
         return true;

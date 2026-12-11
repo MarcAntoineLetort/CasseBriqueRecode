@@ -198,28 +198,87 @@ final class MonsterArt {
         eye(gc, 13, -5.2, 3.3, lx, ly);
     }
 
+    private static final Color BELLY = Color.rgb(255, 238, 246, 0.42), TONGUE = Color.web("#ff6f9a"), TOOTH = Color.web("#fffdf0"),
+            BLUSH = Color.rgb(255, 80, 135, 0.38), DROOL = Color.rgb(190, 235, 255, 0.9);
+
     private static void glutton(GraphicsContext gc, Monster m, Color body, Color out, double lx, double ly, boolean near) {
-        double sw = Math.sin(m.anim * (m.attached && m.pauseT <= 0 ? 9 : 3)) * 2;
+        boolean moving = m.attached && m.pauseT <= 0;
+        double sw = Math.sin(m.anim * (moving ? 9 : 3)) * 2;
+        // pattes courtes terminees par de petits pieds
         gc.setStroke(out);
         gc.setLineWidth(3);
-        gc.strokeLine(-5, 8, -6 + sw, 13);
-        gc.strokeLine(5, 8, 6 - sw, 13);
+        gc.strokeLine(-5, 8, -6 + sw, 12.5);
+        gc.strokeLine(5, 8, 6 - sw, 12.5);
+        gc.setFill(out);
+        gc.fillOval(-9.2 + sw, 11, 6.4, 3.4);
+        gc.fillOval(2.8 - sw, 11, 6.4, 3.4);
+        // petite queue pointue et crete dorsale
+        double wag = Math.sin(m.anim * 5) * 2;
+        SX[0] = -10;
+        SY[0] = 1;
+        SX[1] = -19;
+        SY[1] = -3 + wag;
+        SX[2] = -10;
+        SY[2] = 6;
+        gc.fillPolygon(SX, SY, 3);
+        for (int i = 0; i < 3; i++) {
+            double bx = -8 + i * 6.5, top = -11.5 * Math.sqrt(Math.max(0, 1 - (bx / 12.5) * (bx / 12.5)));
+            SX[0] = bx - 2.6;
+            SY[0] = top + 2;
+            SX[1] = bx + 2.6;
+            SY[1] = top + 2;
+            SX[2] = bx + 0.4;
+            SY[2] = top - 4.6;
+            gc.fillPolygon(SX, SY, 3);
+        }
         double puff = m.held != null ? 1.12 : 1; // il gonfle quand il digere
         double gulp = m.gulpT < 0.3 ? Math.sin(m.gulpT / 0.3 * Math.PI) * 0.18 : 0;
         gc.save();
         gc.scale(puff + gulp, puff - gulp * 0.6);
         gc.setFill(body);
         gc.fillOval(-12.5, -11.5, 25, 23);
+        gc.setFill(BELLY);
+        gc.fillOval(-9, -1.5, 16, 11.5);
+        gc.setFill(out); // taches sur le dos
+        gc.fillOval(-8.5, -6.5, 3, 3);
+        gc.fillOval(-3.5, -9, 2.4, 2.4);
         gc.setStroke(out);
         gc.setLineWidth(1.4);
         gc.strokeOval(-12.5, -11.5, 25, 23);
+        gc.setFill(BLUSH);
+        gc.fillOval(-9.5, -2.6, 5, 3.2);
         double mo = m.held != null ? 0.12 : (m.gulpT < 0.3 ? 0.9 : (near ? 0.75 : 0.12 + 0.05 * Math.sin(m.anim * 2)));
+        double top = 2.5 - 4.5 * mo, h = 2 + 9 * mo, bot = top + h;
         gc.setFill(MOUTH);
-        gc.fillOval(2, 2.5 - 4.5 * mo, 11.5, 2 + 9 * mo);
-        if (mo > 0.4) {
-            gc.setFill(EYE);
-            gc.fillRect(4, 2.5 - 4.5 * mo + 1.2, 2, 2.2);
-            gc.fillRect(9, 2.5 - 4.5 * mo + 1.2, 2, 2.2);
+        gc.fillOval(2, top, 11.5, h);
+        if (mo > 0.3) {
+            gc.setFill(TONGUE);
+            gc.fillOval(5.2, top + h * 0.5, 6.2, h * 0.46);
+            double tl = Math.min(1, mo * 1.3);
+            gc.setFill(TOOTH);
+            for (int i = 0; i < 2; i++) { // crocs du haut puis du bas
+                double fx = 4.6 + i * 4.6;
+                SX[0] = fx;
+                SY[0] = top + h * 0.2;
+                SX[1] = fx + 2.3;
+                SY[1] = top + h * 0.2;
+                SX[2] = fx + 1.15;
+                SY[2] = top + h * 0.2 + 3 * tl;
+                gc.fillPolygon(SX, SY, 3);
+                double bx = 5.6 + i * 3.8;
+                SX[0] = bx;
+                SY[0] = bot - h * 0.2;
+                SX[1] = bx + 2.1;
+                SY[1] = bot - h * 0.2;
+                SX[2] = bx + 1.05;
+                SY[2] = bot - h * 0.2 - 2.4 * tl;
+                gc.fillPolygon(SX, SY, 3);
+            }
+            if (m.held == null && m.gulpT > 0.3) { // il bave en attendant une balle
+                double dr = (m.anim * 9) % 6;
+                gc.setFill(DROOL);
+                gc.fillOval(10.5, bot - 0.5 + dr, 2, 2.6);
+            }
         }
         if (m.held != null) { // la balle est visible dans le ventre
             gc.setFill(m.held.owner == 0 ? Color.rgb(255, 255, 255, 0.95) : Color.rgb(25, 25, 40, 0.95));
@@ -229,8 +288,13 @@ final class MonsterArt {
             gc.strokeOval(-7.5, -1, 9, 9);
         }
         gc.restore();
-        eye(gc, 3.5, -7, 3, lx, ly);
-        eye(gc, -3.2, -7.6, 2.6, lx, ly);
+        // gros yeux surmontes de sourcils fronces
+        eye(gc, 3.8, -6.6, 3.4, lx, ly);
+        eye(gc, -3.4, -7.2, 3, lx, ly);
+        gc.setStroke(out);
+        gc.setLineWidth(1.7);
+        gc.strokeLine(0.4, -12.2, 7.4, -9.6);
+        gc.strokeLine(-7, -11.8, -0.8, -10.9);
     }
 
     private static void flitter(GraphicsContext gc, Monster m, Color body, Color out, Color wing, Color glow, double lx, double ly) {
@@ -288,32 +352,53 @@ final class MonsterArt {
 
     // ------------------------------------------------------------------ boules de glace
 
-    private static final Color ICE_GLOW = Color.rgb(150, 220, 255, 0.28), ICE_CORE = Color.web("#d6f3ff"),
-            ICE_OUT = Color.web("#3d86c6"), ICE_SPOKE = Color.rgb(255, 255, 255, 0.95);
+    private static final Color ICE_HALO = Color.rgb(40, 140, 255, 0.22), ICE_HALO_RET = Color.rgb(60, 170, 255, 0.42),
+            ICE_CORE = Color.web("#2f8cf0"), ICE_LIGHT = Color.web("#8fd2ff"), ICE_OUT = Color.web("#0b3d85"),
+            ICE_SHARD = Color.web("#bfe9ff"), ICE_SPOKE = Color.rgb(255, 255, 255, 0.95),
+            ICE_TRAIL = Color.rgb(90, 180, 255, 0.5), ICE_TRAIL_RET = Color.rgb(150, 220, 255, 0.7);
 
-    /** Boule de glace : plus vive et entouree d'un halo une fois renvoyee (c'est alors qu'elle gele les briques). */
-    static void drawIce(GraphicsContext gc, IceShot s) {
+    /**
+     * Boule de glace : franchement bleue, herissee de petits cristaux et marquee d'un flocon, pour ne se confondre
+     * ni avec une balle classique ni avec un monstre. Halo plus vif une fois renvoyee (c'est alors qu'elle gele).
+     */
+    static void drawIce(GraphicsContext gc, IceShot s, double time) {
         double x = s.x, y = s.y;
         double l = Math.hypot(s.vx, s.vy);
-        if (l > 1) { // courte trainee derriere
-            gc.setStroke(Color.rgb(170, 225, 255, s.returned ? 0.55 : 0.3));
-            gc.setLineWidth(5);
-            gc.strokeLine(x, y, x - s.vx / l * 16, y - s.vy / l * 16);
+        if (l > 1) { // trainee bleue derriere
+            gc.setStroke(s.returned ? ICE_TRAIL_RET : ICE_TRAIL);
+            gc.setLineWidth(6);
+            gc.strokeLine(x, y, x - s.vx / l * 20, y - s.vy / l * 20);
         }
-        gc.setFill(s.returned ? Color.rgb(120, 210, 255, 0.4) : ICE_GLOW);
-        double gr = s.returned ? 14 : 12;
+        gc.setFill(s.returned ? ICE_HALO_RET : ICE_HALO);
+        double gr = s.returned ? 17 : 14;
         gc.fillOval(x - gr, y - gr, 2 * gr, 2 * gr);
+        double a = time * 2.4 + s.vx * 0.01;
+        gc.setFill(ICE_SHARD); // six cristaux autour de la boule
+        gc.setStroke(ICE_OUT);
+        gc.setLineWidth(1);
+        for (int i = 0; i < 6; i++) {
+            double an = a + i * Math.PI / 3, c = Math.cos(an), sn = Math.sin(an);
+            SX[0] = x + c * 6 - sn * 2.6;
+            SY[0] = y + sn * 6 + c * 2.6;
+            SX[1] = x + c * 6 + sn * 2.6;
+            SY[1] = y + sn * 6 - c * 2.6;
+            SX[2] = x + c * 11.5;
+            SY[2] = y + sn * 11.5;
+            gc.fillPolygon(SX, SY, 3);
+            gc.strokePolygon(SX, SY, 3);
+        }
         gc.setFill(ICE_CORE);
-        gc.fillOval(x - 7, y - 7, 14, 14);
+        gc.fillOval(x - 8, y - 8, 16, 16);
         gc.setStroke(ICE_OUT);
         gc.setLineWidth(1.6);
-        gc.strokeOval(x - 7, y - 7, 14, 14);
-        gc.setStroke(ICE_SPOKE);
+        gc.strokeOval(x - 8, y - 8, 16, 16);
+        gc.setFill(ICE_LIGHT); // reflet
+        gc.fillOval(x - 5.6, y - 6, 6, 4.4);
+        gc.setStroke(ICE_SPOKE); // flocon qui tourne
         gc.setLineWidth(1.3);
-        double a = s.t * 3;
         for (int i = 0; i < 3; i++) {
-            double an = a + i * Math.PI / 3;
-            gc.strokeLine(x + Math.cos(an) * 5.2, y + Math.sin(an) * 5.2, x - Math.cos(an) * 5.2, y - Math.sin(an) * 5.2);
+            double an = -a * 0.6 + i * Math.PI / 3;
+            gc.strokeLine(x + Math.cos(an) * 5.6, y + Math.sin(an) * 5.6, x - Math.cos(an) * 5.6, y - Math.sin(an) * 5.6);
         }
     }
 }

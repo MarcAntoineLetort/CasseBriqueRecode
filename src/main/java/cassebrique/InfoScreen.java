@@ -185,8 +185,8 @@ final class InfoScreen {
             { 'a', "Arc-en-ciel", "comme la t\u00e9l\u00e9portation, mais les deux\nbriques utilis\u00e9es disparaissent (arc-en-ciel)" },
             { 'y', "Malus jaune (duel)", "t\u00eate de mort : une fois cass\u00e9e, un malus\npour l'ADVERSAIRE (jaune vif, pas l'or !)" },
             { 'x', "\u00c9change (duel)", "se brise : les balles changent de camp ;\nqui n'en a plus attend " + Rules.sec(Rules.SWAP_DELAY) },
-            { 'E', "Animal extraterrestre", "libere un monstre (voir la page suivante)" },
-            { 'j', "Projectiles de glace", "libere 3 boules gelees vers la raquette :\nrenvoyees, elles gelent les briques " + Rules.sec(Rules.FROST_TIME) },
+            { 'A', "Animal extraterrestre", "libere un monstre (voir la page suivante)" },
+            { 'j', "Projectiles de glace", "lib\u00e8re 3 boules gel\u00e9es qui rebondissent et\nsuivent un peu la raquette ; renvoy\u00e9es, elles\ng\u00e8lent les briques " + Rules.sec(Rules.FROST_TIME) },
             { 'w', "Bonus / malus", "effet imm\u00e9diat au contact (voir page\n\u00ab Bonus et malus \u00bb)" } };
         int from = page == 0 ? 0 : 10, to = page == 0 ? 10 : all.length;
         int n = to - from, perCol = (n + 1) / 2;

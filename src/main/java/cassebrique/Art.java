@@ -265,15 +265,24 @@ final class Art {
             gc.fillOval(cx - 0.9, cy - 3.5, 1.8, 6);
             break;
         }
-        case ICESHOT: { // trois boules de glace
-            double[][] pts = { { -5.5, 3 }, { 5.5, 3 }, { 0, -5 } };
-            for (double[] pt : pts) {
-                gc.setFill(Color.web("#e3f6ff"));
-                gc.fillOval(cx + pt[0] - 4, cy + pt[1] - 4, 8, 8);
-                gc.setStroke(Color.web("#1f5f9c"));
-                gc.setLineWidth(1.1);
-                gc.strokeOval(cx + pt[0] - 4, cy + pt[1] - 4, 8, 8);
+        case ICESHOT: { // gros flocon de glace (aucun rapport avec les trois balles du multi-balles)
+            double rr = 8.6;
+            for (int pass = 0; pass < 2; pass++) { // 1re passe : contour sombre, 2e passe : traits blancs
+                gc.setStroke(pass == 0 ? Color.web("#12457f") : Color.web("#f2fbff"));
+                gc.setLineWidth(pass == 0 ? 3.6 : 1.7);
+                for (int i = 0; i < 6; i++) {
+                    double a = Math.toRadians(i * 60 + 90), ca = Math.cos(a), sa = Math.sin(a);
+                    double ex = cx + ca * rr, ey = cy + sa * rr;
+                    gc.strokeLine(cx, cy, ex, ey);
+                    double mx = cx + ca * rr * 0.58, my = cy + sa * rr * 0.58; // deux petites branches par rayon
+                    for (int sgn = -1; sgn <= 1; sgn += 2) {
+                        double b = a + sgn * Math.toRadians(42);
+                        gc.strokeLine(mx, my, mx + Math.cos(b) * 3.6, my + Math.sin(b) * 3.6);
+                    }
+                }
             }
+            gc.setFill(Color.web("#bfeaff"));
+            gc.fillOval(cx - 2, cy - 2, 4, 4);
             break;
         }
         case TIME: { // sablier

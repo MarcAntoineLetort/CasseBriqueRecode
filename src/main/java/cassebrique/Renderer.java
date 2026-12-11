@@ -96,7 +96,7 @@ final class Renderer {
         if (!night) { // en pleine nuit, les bonus qui tombent sont invisibles
             for (PowerUp u : g.powerUps) Art.capsule(gc, u.type, u.x, u.y + Math.sin(u.t * 8) * 1.5, u.t);
         }
-        for (int i = 0, n = g.iceShots.size(); i < n; i++) MonsterArt.drawIce(gc, g.iceShots.get(i));
+        for (int i = 0, n = g.iceShots.size(); i < n; i++) MonsterArt.drawIce(gc, g.iceShots.get(i), g.time);
         for (Ghost gh : g.ghosts) drawGhost(gc, gh, g.time);
         for (Star st : g.stars) drawStar(gc, st);
         for (Ball b : g.balls) drawBall(gc, g, b);

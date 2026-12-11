@@ -44,9 +44,47 @@ final class Monsters {
         m.aiT = 0.8 + g.rnd.nextDouble();
         m.tx = g.rnd.nextBoolean() ? 1 : -1;
         m.stun = 0.25;
+        if (m.type == Monster.CLIMBER || m.type == Monster.GLUTTON) hangOnBrickAbove(m);
         g.monsters.add(m);
         g.spawn(m.x, m.y, 12, 150, 170);
         g.play(Sfx.MONSTER_SPAWN);
+    }
+
+    /**
+     * Acrobate / glouton : s'il n'y a aucune brique sous lui, il s'accroche des l'apparition a la face
+     * inferieure de la brique la plus proche au-dessus de lui (au lieu de tomber tout de suite).
+     */
+    private void hangOnBrickAbove(Monster m) {
+        double reach = R * 0.6;
+        Brick above = null;
+        for (Brick k : g.bricks) {
+            if (!k.isSolid() || m.x < k.x - reach || m.x > k.x + k.w + reach) continue;
+            if (k.y + k.h > m.y + 2) { // pas au-dessus : s'il y a une brique dessous, il retombera dessus comme avant
+                if (k.y >= m.y - 2) return;
+                continue;
+            }
+            if (above == null || k.y + k.h > above.y + above.h) above = k;
+        }
+        if (above == null) return;
+        double hx = Game.clamp(m.x, above.x + R, above.x + above.w - R);
+        if (above.w < 2 * R) hx = above.x + above.w / 2;
+        double hy = above.y + above.h + R + 0.5;
+        if (!free(hx, hy)) return;
+        m.x = hx;
+        m.y = hy;
+        m.drawX = hx;
+        m.drawY = hy;
+        m.attached = true;
+        m.support = above;
+        m.dx = 0;
+        m.dy = -1;                  // les pattes pointent vers la brique, au-dessus de lui
+        m.tx = g.rnd.nextBoolean() ? 1 : -1;
+        m.ty = 0;
+        m.vx = 0;
+        m.vy = 0;
+        m.stun = 0;
+        m.visAng = Math.PI;         // deja tete en bas : pas de rotation a l'apparition
+        snap(m);
     }
 
     boolean holdsBall(int owner) {
@@ -293,13 +331,23 @@ final class Monsters {
         return null;
     }
 
+    /**
+     * Vrai si l'un des trois points d'appui (centre, et 6 px de part et d'autre le long de la surface) est dans une brique.
+     * Comme pour supportBrick, les joints de 4 px entre deux briques ne comptent pas comme du vide.
+     */
+    private boolean solidNear(Monster m, double x, double y) {
+        return solidAt(x, y) || solidAt(x + m.tx * 6, y + m.ty * 6) || solidAt(x - m.tx * 6, y - m.ty * 6);
+    }
+
     /** Colle le monstre a la surface : il en est a une distance de R. */
     private void snap(Monster m) {
-        for (int i = 0; i < 24 && !solidAt(m.x + m.dx * (R + 1), m.y + m.dy * (R + 1)); i++) {
+        // on sonde avec les trois points d'appui : au-dessus d'un joint entre deux briques, un seul point au centre
+        // le croirait dans le vide et l'enfoncerait dans l'interstice (d'ou un surplace saccade a chaque jonction)
+        for (int i = 0; i < 24 && !solidNear(m, m.x + m.dx * (R + 1), m.y + m.dy * (R + 1)); i++) {
             m.x += m.dx * 0.5;
             m.y += m.dy * 0.5;
         }
-        for (int i = 0; i < 24 && solidAt(m.x + m.dx * (R - 1), m.y + m.dy * (R - 1)); i++) {
+        for (int i = 0; i < 24 && solidNear(m, m.x + m.dx * (R - 1), m.y + m.dy * (R - 1)); i++) {
             m.x -= m.dx * 0.5;
             m.y -= m.dy * 0.5;
         }
