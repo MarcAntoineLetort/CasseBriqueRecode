@@ -26,11 +26,12 @@ final class NetSession {
     enum Status { IDLE, LISTENING, CONNECTING, CONNECTED }
 
     static final int PORT = 5757;
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
     private static final int READ_TIMEOUT_MS = 8000;
 
     private static final int T_HELLO = 0, T_START = 1, T_SNAP = 2, T_INPUT = 3, T_ACTION = 4, T_PAUSE = 5,
-            T_RESULTS = 6, T_LOBBY = 7, T_QUIT = 8, T_PING = 9;
+            T_RESULTS = 6, T_LOBBY = 7, T_QUIT = 8, T_PING = 9,
+            T_WINS = 10, T_MATCH_END = 11;
 
     volatile Status status = Status.IDLE;
     volatile String message = "";
@@ -48,6 +49,44 @@ final class NetSession {
     private int generation; // distingue les connexions successives (un vieux fil ne doit rien changer)
 
     private double snapAcc, pingAcc;
+
+    // Regulation du rythme : l'hote n'avance pas plus vite que ce que l'invite affiche.
+    private static final double LATE_SLOW = 0.050, LATE_STOP = 0.120; // retard anormal (s) : debut du ralenti / arret
+    private final long[] sentAt = new long[1024];  // hote : date d'envoi des dernieres images
+    private int seq, ackSeq, startSeq;             // hote : derniere image envoyee / confirmee / 1re de la partie
+    private double lagMin, lagMinOld;              // hote : delai aller-retour normal (minimum sur 3 a 6 s)
+    private long lagBucket;
+    private double pace = 1;                       // hote : vitesse du jeu, de 0 (arret) a 1 (normal)
+    private int lastSeen;                          // invite : numero de la derniere image recue
+    double hostPace = 1;                           // invite : vitesse annoncee par l'hote
+
+    double pace() {
+        return pace;
+    }
+
+    private void onAck(int a) {
+        if (a <= ackSeq || a > seq || seq - a >= sentAt.length) return;
+        ackSeq = a;
+        if (a < startSeq) return;
+        long now = System.nanoTime();
+        double lag = (now - sentAt[a % sentAt.length]) / 1e9;
+        if (now - lagBucket > 3000000000L) {
+            lagMinOld = lagMin;
+            lagMin = lag;
+            lagBucket = now;
+        } else {
+            lagMin = Math.min(lagMin, lag);
+        }
+    }
+
+    private void updatePace() {
+        if (ackSeq < startSeq) { // l'invite n'a pas encore affiche la partie : on l'attend
+            pace = 0;
+            return;
+        }
+        double late = (System.nanoTime() - sentAt[ackSeq % sentAt.length]) / 1e9 - Math.min(lagMin, lagMinOld);
+        pace = Math.max(0, Math.min(1, (LATE_STOP - late) / (LATE_STOP - LATE_SLOW)));
+    }
     private final ByteArrayOutputStream evBuf = new ByteArrayOutputStream();
     private final DataOutputStream ev = new DataOutputStream(evBuf);
     private int evCount;
@@ -221,6 +260,8 @@ final class NetSession {
     void close() {
         closing = true;
         generation++;
+        seq = ackSeq = startSeq = lastSeen = 0;
+        pace = hostPace = 1;
         lostReason = null;
         try {
             if (outbox != null) outbox.offer(new byte[0]);
@@ -303,12 +344,18 @@ final class NetSession {
         }
     }
 
-    void sendStart(int level, int theme) {
+    void sendStart(int level, int theme, int matchNo, int matchTotal) {
+        startSeq = seq + 1;
+        lagMin = lagMinOld = 1e9;
+        lagBucket = System.nanoTime();
+        pace = 0;
         try {
             ByteArrayOutputStream bo = new ByteArrayOutputStream();
             DataOutputStream d = begin(bo, T_START);
             d.writeInt(level);
             d.writeByte(theme);
+            d.writeByte(matchNo);
+            d.writeByte(matchTotal);
             send(bo.toByteArray());
         } catch (IOException e) {
             // ignore
@@ -343,6 +390,32 @@ final class NetSession {
             for (Paddle p : game.paddles) {
                 d.writeInt(p.score);
                 for (int i = 0; i < Paddle.CATS; i++) d.writeInt(p.pts[i]);
+            }
+            for (int w : game.wins) d.writeInt(w);
+            send(bo.toByteArray());
+        } catch (IOException e) {
+            // ignore
+        }
+    }
+
+    void sendWins() {
+        try {
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            DataOutputStream d = begin(bo, T_WINS);
+            for (int w : game.wins) d.writeInt(w);
+            send(bo.toByteArray());
+        } catch (IOException e) {
+            // ignore
+        }
+    }
+
+    void sendMatchEnd() {
+        try {
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            DataOutputStream d = begin(bo, T_MATCH_END);
+            d.writeByte(game.matchResults.size());
+            for (int[] r : game.matchResults) {
+                for (int v : r) d.writeInt(v);
             }
             send(bo.toByteArray());
         } catch (IOException e) {
@@ -460,6 +533,7 @@ final class NetSession {
         if (game.remote) {
             sendInput();
         } else {
+            updatePace();
             snapAcc += dt;
             if (snapAcc >= 0.015) {
                 snapAcc = 0;
@@ -472,7 +546,9 @@ final class NetSession {
         if (game.paddles == null || game.localIdx >= game.paddles.length) return;
         try {
             ByteArrayOutputStream bo = new ByteArrayOutputStream();
-            begin(bo, T_INPUT).writeFloat((float) game.paddles[game.localIdx].pos);
+            DataOutputStream d = begin(bo, T_INPUT);
+            d.writeFloat((float) game.paddles[game.localIdx].pos);
+            d.writeInt(lastSeen);
             send(bo.toByteArray());
         } catch (IOException e) {
             // ignore
@@ -492,16 +568,24 @@ final class NetSession {
                 status = Status.CONNECTED;
                 message = "";
                 game.onNetConnected();
+                if (host) sendWins();
             }
             break;
         case T_START:
-            if (!host) game.startRemote(d.readInt(), d.readUnsignedByte());
+            if (!host) game.startRemote(d.readInt(), d.readUnsignedByte(), d.readUnsignedByte(), d.readUnsignedByte());
             break;
         case T_SNAP:
-            if (!host && game.remote) applySnapshot(d);
+            if (!host && game.remote) {
+                lastSeen = d.readInt();
+                hostPace = d.readFloat();
+                applySnapshot(d);
+            }
             break;
         case T_INPUT:
-            if (host) game.remotePos = d.readFloat();
+            if (host) {
+                game.remotePos = d.readFloat();
+                onAck(d.readInt());
+            }
             break;
         case T_ACTION:
             if (host) game.remoteAction();
@@ -518,6 +602,18 @@ final class NetSession {
         case T_RESULTS:
             if (!host && game.remote) readResults(d);
             break;
+        case T_WINS:
+            if (!host) readWins(d);
+            break;
+        case T_MATCH_END:
+            if (!host) {
+                java.util.List<int[]> list = new java.util.ArrayList<int[]>();
+                for (int n = d.readUnsignedByte(); n > 0; n--) {
+                    list.add(new int[] { d.readInt(), d.readInt(), d.readInt(), d.readInt() });
+                }
+                game.remoteMatchEnd(list);
+            }
+            break;
         default:
             break; // T_PING et inconnus
         }
@@ -532,7 +628,12 @@ final class NetSession {
             scores[p] = d.readInt();
             for (int i = 0; i < Paddle.CATS; i++) pts[p][i] = d.readInt();
         }
+        readWins(d);
         game.remoteResults(title, note, win, mask, scores, pts);
+    }
+
+    private void readWins(DataInputStream d) throws IOException {
+        for (int i = 0; i < game.wins.length; i++) game.wins[i] = d.readInt();
     }
 
     // ------------------------------------------------------------------ images
@@ -543,6 +644,8 @@ final class NetSession {
         try {
             ByteArrayOutputStream bo = new ByteArrayOutputStream(4096);
             DataOutputStream d = begin(bo, T_SNAP);
+            d.writeInt(seq + 1);
+            d.writeFloat((float) pace);
             d.writeByte(g.state.ordinal());
             d.writeFloat((float) g.shake);
             d.writeFloat((float) g.slowTimer);
@@ -650,6 +753,7 @@ final class NetSession {
             d.write(evBuf.toByteArray());
             if (outbox.size() < 6) { // reseau lent : on saute des images plutot que de s'accumuler
                 byte[] msg = bo.toByteArray();
+                sentAt[++seq % sentAt.length] = System.nanoTime();
                 send(msg);
                 lastSnapBytes = msg.length;
                 lastBricks = bb;            // seulement si l'image est partie : le delta reste coherent

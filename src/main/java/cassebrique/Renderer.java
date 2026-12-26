@@ -24,7 +24,7 @@ final class Renderer {
         gc.scale(s, s);
 
         boolean menuLike = g.state == Game.State.MENU || g.state == Game.State.INFO || g.state == Game.State.NET
-                || g.state == Game.State.SETTINGS;
+                || g.state == Game.State.SETTINGS || g.state == Game.State.MATCH || g.state == Game.State.MATCH_END;
         boolean duel = g.twoPlayer && !menuLike;
         Brick.theme = menuLike ? 0 : g.theme; // teinte des briques normales selon le decor
         Art.setSpriteScale(s);
@@ -43,6 +43,12 @@ final class Renderer {
             break;
         case SETTINGS:
             SettingsScreen.draw(gc, g);
+            break;
+        case MATCH:
+            MatchScreen.drawChoice(gc, g);
+            break;
+        case MATCH_END:
+            MatchScreen.drawRecap(gc, g);
             break;
         case RESULTS:
             gc.save();
@@ -451,7 +457,9 @@ final class Renderer {
         pill(gc, g, 1, Game.W - 20 - 200, "NOIR");
         Theme.center(gc, "NIVEAU " + Levels.number(g.level) + "  -  " + Levels.get(g.level).name, Game.W / 2, 20,
                 Theme.SMALL, Theme.SOFT);
-        Theme.center(gc, g.netPlay ? "DUEL EN R\u00c9SEAU" : "DUEL", Game.W / 2, 40, Theme.TINY, Color.web("#8a94c8"));
+        String mode = g.netPlay ? "DUEL EN R\u00c9SEAU" : "DUEL";
+        if (g.matchTotal > 0) mode += "  -  MATCH " + g.matchNo + "/" + g.matchTotal;
+        Theme.center(gc, mode, Game.W / 2, 40, Theme.TINY, Color.web("#8a94c8"));
 
         timers(gc, g.paddles[0], 20, Game.H - 14);
         timers(gc, g.paddles[1], Game.W - 20 - 192, Game.H - 14);
@@ -547,6 +555,8 @@ final class Renderer {
                     active ? Theme.WHITE : Theme.SOFT);
         }
 
+        if (duelTab) MatchScreen.drawMenuExtras(gc, g, guest);
+
         int[] idx = g.tabLevels();
         int first = g.menuPage() * Game.PER_PAGE;
         for (int local = 0; local < Game.PER_PAGE && first + local < idx.length; local++) {
@@ -641,6 +651,10 @@ final class Renderer {
             break;
         case PLAYING:
             drawPlayingHints(gc, g);
+            if (g.netPlay && (g.remote ? g.snapAge > 0.4 : g.net.pace() < 0.05 && g.stateTime > 0.5)) {
+                Theme.center(gc, g.remote ? "En attente de l'h\u00f4te..." : "En attente de l'autre joueur...",
+                        Game.W / 2, Game.TOP + 30, Theme.SMALL_BOLD, Theme.GOLD);
+            }
             break;
         case PAUSED:
             drawPause(gc, g);
@@ -863,7 +877,14 @@ final class Renderer {
         }
 
         if (!g.resultsAllShown()) Theme.center(gc, "ESPACE : passer", Game.W / 2, 612, Theme.SMALL, Theme.DIM);
-        else Theme.center(gc, "ESPACE : continuer", Game.W / 2, 612, Theme.SMALL, blink(g, Theme.SOFT));
+        else {
+            String next = "ESPACE : continuer";
+            if (g.matchTotal > 0) {
+                next = g.remote ? "En attente de l'h\u00f4te..."
+                        : (g.matchNo < g.matchTotal ? "ESPACE : partie suivante" : "ESPACE : r\u00e9capitulatif du match");
+            }
+            Theme.center(gc, next, Game.W / 2, 612, Theme.SMALL, blink(g, Theme.SOFT));
+        }
 
         if (g.elimBannerActive()) drawElimination(gc, g);
     }

@@ -71,7 +71,10 @@ public class Main extends Application {
                 }
                 double dt = Math.min(0.05, (now - last) / 1e9); // pas de rattrapage en cascade si une image est lente
                 last = now;
-                acc += dt;
+                // Reseau, cote hote : on ralentit (ou on attend) si l'invite est en retard
+                boolean paced = game.netPlay && !game.remote
+                        && (game.state == Game.State.PLAYING || game.state == Game.State.READY);
+                acc += paced ? dt * game.net.pace() : dt;
                 while (acc >= STEP) {
                     game.update(STEP);
                     acc -= STEP;
@@ -127,6 +130,18 @@ public class Main extends Application {
         if (game.state == Game.State.SETTINGS) {
             if (!down) return;
             if (k == KeyCode.ESCAPE || k == KeyCode.M || k == KeyCode.ENTER || k == KeyCode.SPACE) game.closeSettings();
+            else common(stage, k);
+            return;
+        }
+        if (game.state == Game.State.MATCH) {
+            if (!down) return;
+            if (k == KeyCode.ESCAPE || k == KeyCode.M) game.closeMatchChoice();
+            else common(stage, k);
+            return;
+        }
+        if (game.state == Game.State.MATCH_END) {
+            if (!down) return;
+            if (k == KeyCode.ESCAPE || k == KeyCode.M || k == KeyCode.SPACE || k == KeyCode.ENTER) game.action(0);
             else common(stage, k);
             return;
         }

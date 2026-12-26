@@ -55,9 +55,22 @@ final class Game {
     static final double NB_X = 300, NB_W = 360, NB_H = 56, NB0_Y = 190, NB1_Y = 270;
     static final double IN_X = 270, IN_Y = 236, IN_W = 420, IN_H = 46, GO_X = 300, GO_Y = 306, GO_W = 360, GO_H = 52;
 
-    enum State { MENU, INFO, NET, SETTINGS, READY, PLAYING, PAUSED, LEVEL_CLEAR, RESULTS }
+    enum State { MENU, INFO, NET, SETTINGS, READY, PLAYING, PAUSED, LEVEL_CLEAR, RESULTS, MATCH, MATCH_END }
 
     State state = State.MENU;
+
+    // Duel : victoires de la session (blanc, noir, egalites) ; remises a zero a la fermeture du jeu
+    final int[] wins = new int[3];
+    // Match : suite de duels sur des niveaux tires au hasard
+    static final int[] MATCH_SIZES = { 5, 10 };
+    static final double MB_X = 730, MB_Y = TAB_Y, MB_W = 190, MB_H = TAB_H;   // bouton MATCH du menu
+    static final double MC_Y = 260, MC_W = 220, MC_H = 80, MC0_X = 240, MC1_X = 500; // choix 5 / 10
+    int matchNo, matchTotal;                       // partie en cours (1..total) ; total = 0 hors match
+    private int[] matchLevels;
+    final List<int[]> matchResults = new ArrayList<int[]>(); // niveau, gagnant, points blanc, points noir
+    boolean hoverMatch;
+    int hoverMatchSize = -1;
+
     private State beforePause = State.PLAYING;
 
     Paddle[] paddles;
@@ -224,7 +237,11 @@ final class Game {
         mouseMoved(x, y);
         switch (state) {
         case MENU:
-            if (hoverTab >= 0) {
+            if (hoverMatch) {
+                play(Sfx.MENU_CLICK);
+                state = State.MATCH;
+                refreshHover();
+            } else if (hoverTab >= 0) {
                 changeTab(hoverTab);
             } else if (hoverCard >= 0) {
                 play(Sfx.MENU_CLICK);
@@ -260,6 +277,15 @@ final class Game {
             break;
         case SETTINGS:
             clickSettings();
+            break;
+        case MATCH:
+            if (hoverBack) {
+                play(Sfx.MENU_CLICK);
+                closeMatchChoice();
+            } else if (hoverMatchSize >= 0) {
+                play(Sfx.MENU_CLICK);
+                startMatch(MATCH_SIZES[hoverMatchSize]);
+            }
             break;
         default:
             action(netPlay ? localIdx + 1 : 0);
@@ -300,7 +326,13 @@ final class Game {
             break;
         case RESULTS:
             if (!resultsAllShown()) skipResults();
-            else if (stateTime > resultsAllEnd() + 0.3) goMenu();
+            else if (stateTime > resultsAllEnd() + 0.3) {
+                if (matchTotal == 0) goMenu();
+                else if (!remote) nextMatchGame(); // en reseau, seul l'hote enchaine
+            }
+            break;
+        case MATCH_END:
+            if (stateTime > 0.8) goMenu();
             break;
         default:
             break;
@@ -348,7 +380,8 @@ final class Game {
     }
 
     private void goMenu() {
-        if (state != State.RESULTS) finalizeScore();
+        if (state != State.RESULTS && state != State.MATCH_END) finalizeScore();
+        matchTotal = 0;
         boolean wasNet = netPlay;
         balls.clear();
         powerUps.clear();
@@ -370,6 +403,81 @@ final class Game {
         state = State.MENU;
         stateTime = 0;
         refreshHover();
+    }
+
+    // ------------------------------------------------------------------ match
+
+    void closeMatchChoice() {
+        state = State.MENU;
+        refreshHover();
+    }
+
+    void startMatch(int size) {
+        if (net.connected() && !net.isHost()) return;
+        List<Integer> pool = new ArrayList<Integer>();
+        for (int i : tabIdx[1]) pool.add(i);
+        java.util.Collections.shuffle(pool, rnd); // tirage sans remise : jamais deux fois le meme niveau
+        matchTotal = Math.min(size, pool.size());
+        matchLevels = new int[matchTotal];
+        for (int i = 0; i < matchTotal; i++) matchLevels[i] = pool.get(i);
+        matchNo = 0;
+        matchResults.clear();
+        nextMatchGame();
+    }
+
+    private void nextMatchGame() {
+        if (matchNo >= matchTotal) {
+            if (netPlay) net.sendMatchEnd();
+            showMatchEnd();
+            return;
+        }
+        int index = matchLevels[matchNo++];
+        campaign = false;
+        if (net.connected()) startNetMatch(index);
+        else beginRun(index);
+    }
+
+    /** Invite : l'hote envoie le recapitulatif. */
+    void remoteMatchEnd(List<int[]> list) {
+        matchResults.clear();
+        matchResults.addAll(list);
+        showMatchEnd();
+    }
+
+    private void showMatchEnd() {
+        netPlay = false; // chacun quitte le recapitulatif quand il veut
+        remote = false;
+        events = null;
+        twoPlayer = false;
+        matchTotal = 0;
+        menuTab = 1;
+        clearKeys();
+        state = State.MATCH_END;
+        stateTime = 0;
+        refreshHover();
+        play(Sfx.RECORD);
+    }
+
+    /** Parties gagnees dans le match par ce joueur (-1 = parties nulles). */
+    int matchWins(int player) {
+        int n = 0;
+        for (int[] r : matchResults) {
+            if (r[1] == player) n++;
+        }
+        return n;
+    }
+
+    int matchPoints(int player) {
+        int n = 0;
+        for (int[] r : matchResults) n += r[2 + player];
+        return n;
+    }
+
+    /** Grand gagnant : le plus de parties, puis le plus de points ; -1 = egalite parfaite. */
+    int matchWinner() {
+        int d = matchWins(0) - matchWins(1);
+        if (d == 0) d = matchPoints(0) - matchPoints(1);
+        return d > 0 ? 0 : (d < 0 ? 1 : -1);
     }
 
     // ------------------------------------------------------------------ menu et informations
@@ -400,6 +508,9 @@ final class Game {
         boolean menu = state == State.MENU;
         boolean info = state == State.INFO;
         hoverCard = menu ? cardAt(mx, my) : -1;
+        hoverMatch = menu && menuTab == 1 && !(net.connected() && !net.isHost()) && in(mx, my, MB_X, MB_Y, MB_W, MB_H);
+        hoverMatchSize = state != State.MATCH ? -1
+                : in(mx, my, MC0_X, MC_Y, MC_W, MC_H) ? 0 : (in(mx, my, MC1_X, MC_Y, MC_W, MC_H) ? 1 : -1);
         hoverCampaign = menu && in(mx, my, CAMP_X, CAMP_Y, CAMP_W, CAMP_H);
         hoverInfoBtn = menu && in(mx, my, INFO_X, INFO_Y, INFO_W, INFO_H);
         hoverSettingsBtn = menu && in(mx, my, SET_X, SET_Y, SET_W, SET_H);
@@ -414,7 +525,7 @@ final class Game {
             }
         }
         hoverDisc = menu && net.connected() && in(mx, my, DISC_X, DISC_Y, DISC_W, DISC_H);
-        hoverBack = (info || state == State.NET || state == State.SETTINGS) && in(mx, my, BACK_X, NAV_Y, BACK_W, PAGE_H);
+        hoverBack = (info || state == State.NET || state == State.SETTINGS || state == State.MATCH) && in(mx, my, BACK_X, NAV_Y, BACK_W, PAGE_H);
         hoverTab = menu ? (in(mx, my, TAB0_X, TAB_Y, TAB_W, TAB_H) ? 0 : (in(mx, my, TAB1_X, TAB_Y, TAB_W, TAB_H) ? 1 : -1)) : -1;
         hoverNetBtn = -1;
         if (state == State.NET) {
@@ -484,6 +595,7 @@ final class Game {
 
     void startSingle(int index) {
         campaign = false;
+        matchTotal = 0;
         if (Levels.get(index).twoPlayer && net.connected()) { // en reseau, seul l'hote choisit
             if (net.isHost()) startNetMatch(index);
             return;
@@ -515,11 +627,13 @@ final class Game {
         mouseNetY = Double.NaN;
         events = net.eventSink();
         beginRun(index);
-        net.sendStart(index, theme);
+        net.sendStart(index, theme, matchNo, matchTotal);
     }
 
     /** Invite : l'hote a lance un niveau. */
-    void startRemote(int index, int themeIdx) {
+    void startRemote(int index, int themeIdx, int no, int total) {
+        matchNo = no;
+        matchTotal = total;
         netPlay = true;
         remote = true;
         localIdx = 1;
@@ -671,6 +785,7 @@ final class Game {
             netPlay = false;
             remote = false;
             events = null;
+            matchTotal = 0;
             balls.clear();
             powerUps.clear();
             ghosts.clear();
@@ -980,6 +1095,13 @@ final class Game {
         monsters.clear();
         iceShots.clear();
         nightTimer = 0;
+        if (twoPlayer) {
+            wins[winner < 0 ? 2 : winner]++;
+            if (matchTotal > 0) {
+                matchResults.add(new int[] { level, winner, paddles[0].score, paddles[1].score });
+                resultTitle = "PARTIE " + matchNo + "/" + matchTotal + "  -  BLANC " + matchWins(0) + " : " + matchWins(1) + " NOIR";
+            }
+        }
         finalizeScore();
         if (netPlay && !remote) net.sendResults();
     }
@@ -1211,9 +1333,11 @@ final class Game {
             return;
         }
         if (state != State.PLAYING && state != State.READY) return;
-        if (paddles != null && localIdx < paddles.length) movePaddle(paddles[localIdx], dt);
-        snapAge += dt;
+        double ownDt = dt;          // sa propre raquette reste reactive
+        if (paddles != null && localIdx < paddles.length) movePaddle(paddles[localIdx], ownDt);
+        snapAge += ownDt;
         boolean predict = snapAge < 0.12; // au-dela, on attend l'hote plutot que de faire traverser les briques aux balles
+        dt *= net.hostPace;         // le reste avance a la vitesse du jeu chez l'hote
         for (Ball b : balls) {
             if (b.stuck) {
                 follow(b);
